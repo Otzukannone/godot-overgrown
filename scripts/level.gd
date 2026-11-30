@@ -14,7 +14,7 @@ func _ready():
 	for row in 3:
 		for col in 3:
 			var plot = PLOT_SCENE.instantiate()
-			plot.position = Vector2(270 + col * 50, 130 + row * 50)
+			plot.position = Vector2(540 + col * 100, 260 + row * 100)
 			$Plots.add_child(plot)
 	$Player.delivered.connect(_on_delivered)
 	time_left = time_limit

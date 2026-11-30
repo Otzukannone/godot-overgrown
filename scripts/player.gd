@@ -2,7 +2,7 @@ extends CharacterBody2D
 
 signal delivered(count)
 
-@export var speed := 110.0
+@export var speed := 220.0
 var carrying := 0
 
 func _physics_process(_delta):

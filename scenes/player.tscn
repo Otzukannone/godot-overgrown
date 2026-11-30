@@ -3,10 +3,10 @@
 [ext_resource type="Script" uid="uid://bvilqp27dsmdx" path="res://scripts/player.gd" id="1_3vyb7"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ii68t"]
-size = Vector2(14, 14)
+size = Vector2(28, 28)
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_ii68t"]
-radius = 22.0
+radius = 44.0
 
 [node name="Player" type="CharacterBody2D" unique_id=86537137]
 motion_mode = 1
@@ -16,10 +16,10 @@ script = ExtResource("1_3vyb7")
 shape = SubResource("RectangleShape2D_ii68t")
 
 [node name="Body" type="ColorRect" parent="." unique_id=347160069]
-offset_left = -7.0
-offset_top = -7.0
-offset_right = 7.0
-offset_bottom = 7.0
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
 
 [node name="Reach" type="Area2D" parent="." unique_id=130014716]
 

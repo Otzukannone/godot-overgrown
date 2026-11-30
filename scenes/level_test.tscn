@@ -8,38 +8,40 @@
 script = ExtResource("1_vbogn")
 
 [node name="Background" type="ColorRect" parent="." unique_id=1425800210]
-offset_right = 640.0
-offset_bottom = 360.0
+offset_right = 1280.0
+offset_bottom = 720.0
 color = Color(0.20753738, 0.80981505, 0, 1)
 
 [node name="Plots" type="Node2D" parent="." unique_id=1540096769]
 
 [node name="Player" parent="." unique_id=86537137 instance=ExtResource("1_e73ws")]
-position = Vector2(320, 300)
+position = Vector2(640, 600)
 
 [node name="Bin" parent="." unique_id=539816022 instance=ExtResource("3_d5kir")]
-position = Vector2(560, 300)
+position = Vector2(1120, 600)
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=700144191]
 
 [node name="CoinLabel" type="Label" parent="HUD" unique_id=1278893930]
-offset_left = 8.0
-offset_top = 8.0
-offset_right = 69.0
-offset_bottom = 31.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 316.0
+offset_bottom = 62.0
+theme_override_font_sizes/font_size = 32
 text = "Coins: 0"
 
 [node name="TimeLabel" type="Label" parent="HUD" unique_id=779764217]
-offset_left = 520.0
-offset_top = 8.0
-offset_right = 585.0
-offset_bottom = 31.0
+offset_left = 1040.0
+offset_top = 16.0
+offset_right = 1260.0
+offset_bottom = 62.0
+theme_override_font_sizes/font_size = 32
 text = "Time: 60"
 
 [node name="MessageLabel" type="Label" parent="HUD" unique_id=939325226]
-offset_left = 120.0
-offset_top = 150.0
-offset_right = 520.0
-offset_bottom = 210.0
-theme_override_font_sizes/font_size = 28
+offset_left = 240.0
+offset_top = 300.0
+offset_right = 1040.0
+offset_bottom = 420.0
+theme_override_font_sizes/font_size = 56
 horizontal_alignment = 1

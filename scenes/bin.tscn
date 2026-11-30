@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://b5n8tb8uk1wel"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ii68t"]
-size = Vector2(30, 30)
+size = Vector2(60, 60)
 
 [node name="Bin" type="Area2D" unique_id=539816022 groups=["bin"]]
 
@@ -9,8 +9,8 @@ size = Vector2(30, 30)
 shape = SubResource("RectangleShape2D_ii68t")
 
 [node name="Body" type="ColorRect" parent="." unique_id=1326340018]
-offset_left = -15.0
-offset_top = -15.0
-offset_right = 15.0
-offset_bottom = 15.0
+offset_left = -30.0
+offset_top = -30.0
+offset_right = 30.0
+offset_bottom = 30.0
 color = Color(0.24115604, 0.24115604, 0.24115604, 1)
