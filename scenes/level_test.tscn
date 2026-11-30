@@ -1,0 +1,45 @@
+[gd_scene format=3 uid="uid://cbrfeg6w31de5"]
+
+[ext_resource type="PackedScene" uid="uid://dd8cowpd3vdq5" path="res://scenes/player.tscn" id="1_e73ws"]
+[ext_resource type="Script" uid="uid://gxb2unlblnc8" path="res://scenes/level.gd" id="1_vbogn"]
+[ext_resource type="PackedScene" uid="uid://b5n8tb8uk1wel" path="res://scenes/bin.tscn" id="3_d5kir"]
+
+[node name="Level" type="Node2D" unique_id=1364683687]
+script = ExtResource("1_vbogn")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1425800210]
+offset_right = 640.0
+offset_bottom = 360.0
+color = Color(0.20753738, 0.80981505, 0, 1)
+
+[node name="Plots" type="Node2D" parent="." unique_id=1540096769]
+
+[node name="Player" parent="." unique_id=86537137 instance=ExtResource("1_e73ws")]
+position = Vector2(320, 300)
+
+[node name="Bin" parent="." unique_id=539816022 instance=ExtResource("3_d5kir")]
+position = Vector2(560, 300)
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=700144191]
+
+[node name="CoinLabel" type="Label" parent="HUD" unique_id=1278893930]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 69.0
+offset_bottom = 31.0
+text = "Coins: 0"
+
+[node name="TimeLabel" type="Label" parent="HUD" unique_id=779764217]
+offset_left = 520.0
+offset_top = 8.0
+offset_right = 585.0
+offset_bottom = 31.0
+text = "Time: 60"
+
+[node name="MessageLabel" type="Label" parent="HUD" unique_id=939325226]
+offset_left = 120.0
+offset_top = 150.0
+offset_right = 520.0
+offset_bottom = 210.0
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1

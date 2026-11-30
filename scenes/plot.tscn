@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://cmxppnyoosmb3"]
+
+[ext_resource type="Script" uid="uid://dk3lsfs5jx8y7" path="res://scenes/plot.gd" id="1_syd1t"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ii68t"]
+
+[node name="Plot" type="Area2D" unique_id=1009318645]
+script = ExtResource("1_syd1t")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=196611993]
+shape = SubResource("RectangleShape2D_ii68t")
+
+[node name="Body" type="ColorRect" parent="." unique_id=1991472697]
+offset_left = -10.0
+offset_top = -10.0
+offset_right = 10.0
+offset_bottom = 10.0
+color = Color(0.22820336, 0.0524436, 0, 1)
+
+[node name="Timer" type="Timer" parent="." unique_id=919679294]

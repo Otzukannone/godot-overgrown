@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://dd8cowpd3vdq5"]
+
+[ext_resource type="Script" uid="uid://bvilqp27dsmdx" path="res://scenes/player.gd" id="1_3vyb7"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ii68t"]
+size = Vector2(14, 14)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ii68t"]
+radius = 22.0
+
+[node name="Player" type="CharacterBody2D" unique_id=86537137]
+motion_mode = 1
+script = ExtResource("1_3vyb7")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1216874837]
+shape = SubResource("RectangleShape2D_ii68t")
+
+[node name="Body" type="ColorRect" parent="." unique_id=347160069]
+offset_left = -7.0
+offset_top = -7.0
+offset_right = 7.0
+offset_bottom = 7.0
+
+[node name="Reach" type="Area2D" parent="." unique_id=130014716]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Reach" unique_id=1631045230]
+shape = SubResource("CircleShape2D_ii68t")
