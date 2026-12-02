@@ -7,15 +7,32 @@ const COIN_PER_TOMATO := 10
 @export var target_coins := 80
 
 var coins := 0
+
+@export var cols := 3
+@export var rows := 3
+
+const GRID_ORIGIN := Vector2(520, 300)
+const CELL := Vector2(110, 60)
+const SKEW := 30.0
+
 var time_left := 0.0
 var running := true
 
+func grid_to_screen(col: int, row: int) -> Vector2:
+	return GRID_ORIGIN + Vector2(col * CELL.x + row * SKEW, row * CELL.y)
+
 func _ready():
-	for row in 3:
-		for col in 3:
+	var data = Game.LEVELS[Game.current_level]
+	time_limit = data.time
+	target_coins = data.target
+	
+	for row in rows:
+		for col in cols:
 			var plot = PLOT_SCENE.instantiate()
-			plot.position = Vector2(540 + col * 100, 260 + row * 100)
+			plot.grow_time = data.grow
+			plot.position = grid_to_screen(col, row)
 			$Plots.add_child(plot)
+			
 	$Player.delivered.connect(_on_delivered)
 	time_left = time_limit
 	$HUD/MessageLabel.visible = false
@@ -43,6 +60,11 @@ func _finish():
 	else:
 		$HUD/MessageLabel.text = "TIME'S UP!  R = retry"
 	$HUD/MessageLabel.visible = true
+	
+	var earned = Game.stars_for(coins, target_coins)
+	var key = str(Game.current_level)
+	Game.stars[key] = max(earned, int(Game.stars.get(key, 0)))
+	Game.save_game()
 
 func _unhandled_input(event):
 	if not running and event.is_action_pressed("restart"):

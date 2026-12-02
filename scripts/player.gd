@@ -6,7 +6,8 @@ signal delivered(count)
 var carrying := 0
 
 func _physics_process(_delta):
-	velocity = Input.get_vector("move_left", "move_right", "move_up", "move_down") * speed
+	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	velocity = Vector2(dir.x, dir.y * 0.6) * speed
 	move_and_slide()
 
 func _unhandled_input(event):
