@@ -5,34 +5,28 @@ const COIN_PER_TOMATO := 10
 
 @export var time_limit := 60.0
 @export var target_coins := 80
-
-var coins := 0
-
 @export var cols := 3
 @export var rows := 3
+@export var plot_spacing := 100.0
 
-const GRID_ORIGIN := Vector2(520, 300)
-const CELL := Vector2(110, 60)
-const SKEW := 30.0
-
+var coins := 0
 var time_left := 0.0
 var running := true
-
-func grid_to_screen(col: int, row: int) -> Vector2:
-	return GRID_ORIGIN + Vector2(col * CELL.x + row * SKEW, row * CELL.y)
 
 func _ready():
 	var data = Game.LEVELS[Game.current_level]
 	time_limit = data.time
 	target_coins = data.target
-	
+
+	# Plots sit on a flat square grid; FieldPlane squashes and slants it.
 	for row in rows:
 		for col in cols:
 			var plot = PLOT_SCENE.instantiate()
 			plot.grow_time = data.grow
-			plot.position = grid_to_screen(col, row)
-			$Plots.add_child(plot)
-			
+			plot.crop_parent = self
+			plot.position = Vector2(col, row) * plot_spacing
+			$FieldPlane/Plots.add_child(plot)
+
 	$Player.delivered.connect(_on_delivered)
 	time_left = time_limit
 	$HUD/MessageLabel.visible = false
@@ -60,7 +54,7 @@ func _finish():
 	else:
 		$HUD/MessageLabel.text = "TIME'S UP!  R = retry"
 	$HUD/MessageLabel.visible = true
-	
+
 	var earned = Game.stars_for(coins, target_coins)
 	var key = str(Game.current_level)
 	Game.stars[key] = max(earned, int(Game.stars.get(key, 0)))

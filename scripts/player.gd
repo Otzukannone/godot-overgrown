@@ -3,6 +3,7 @@ extends CharacterBody2D
 signal delivered(count)
 
 @export var speed := 220.0
+@export var reach := 70.0
 var carrying := 0
 
 func _physics_process(_delta):
@@ -24,13 +25,13 @@ func _unhandled_input(event):
 			if plot and plot.harvest():
 				carrying += 1
 
+# Nearest node of a group within `reach` pixels on screen, or null.
 func _nearest(group_name: String):
 	var best = null
-	var best_dist := INF
-	for area in $Reach.get_overlapping_areas():
-		if area.is_in_group(group_name):
-			var d := global_position.distance_to(area.global_position)
-			if d < best_dist:
-				best = area
-				best_dist = d
+	var best_dist: float = reach
+	for node in get_tree().get_nodes_in_group(group_name):
+		var d: float = global_position.distance_to(node.global_position)
+		if d <= best_dist:
+			best = node
+			best_dist = d
 	return best
