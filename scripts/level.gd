@@ -73,7 +73,11 @@ func _build_world():
 	# player and bin go just below the middle of the last row
 	var bottom_middle: Vector2 = to_level * Vector2(flat.get_center().x, flat.end.y) + shift
 	$Player.position = Vector2(bottom_middle.x, spawn_y)
-	$Bin.position = $Player.position + Vector2(350, 0)
+	# the bin is a flat pad on the field plane, like a plot: walk over it, press E
+	var bin_spot: Vector2 = $Player.position + Vector2(350, 0)
+	var bin: Node2D = $Bin
+	bin.reparent($FieldPlane, false)
+	bin.position = $FieldPlane.to_local(bin_spot)
 
 	# player can walk from the horizon to the edges of the map
 	$Player.bounds = Rect2(14, 194, world.size.x - 28, world.size.y - 208)

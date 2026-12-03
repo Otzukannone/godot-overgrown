@@ -13,15 +13,16 @@ motion_mode = 1
 script = ExtResource("1_3vyb7")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1216874837]
+position = Vector2(0, -14)
 shape = SubResource("RectangleShape2D_ii68t")
 
 [node name="Body" type="ColorRect" parent="." unique_id=347160069]
 offset_left = -14.0
-offset_top = -14.0
+offset_top = -28.0
 offset_right = 14.0
-offset_bottom = 14.0
 
 [node name="Reach" type="Area2D" parent="." unique_id=130014716]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Reach" unique_id=1631045230]
+position = Vector2(0, -14)
 shape = SubResource("CircleShape2D_ii68t")

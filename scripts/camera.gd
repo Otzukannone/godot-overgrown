@@ -2,7 +2,8 @@ extends Camera2D
 
 # Invisible box in the middle of the screen. The camera only moves
 # when the player pushes against one of its edges.
-@export var box_size := Vector2(800, 380)
+@export var box_size := Vector2(480, 228)
+
 
 var target: Node2D
 var world := Rect2()
