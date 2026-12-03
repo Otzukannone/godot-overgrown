@@ -5,11 +5,14 @@ signal delivered(count)
 @export var speed := 220.0
 @export var reach := 70.0
 var carrying := 0
+var bounds := Rect2()  # set by level.gd
 
 func _physics_process(_delta):
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = Vector2(dir.x, dir.y * 0.6) * speed
 	move_and_slide()
+	if bounds.has_area():
+		position = position.clamp(bounds.position, bounds.end)
 
 func _unhandled_input(event):
 	if event.is_action_pressed("plant"):

@@ -22,6 +22,7 @@ offset_bottom = 700.0
 color = Color(0.023529412, 0.9372549, 0.023529412, 1)
 
 [node name="Dirt" type="ColorRect" parent="FieldPlane" unique_id=1740392856]
+visible = false
 offset_left = -60.0
 offset_top = -60.0
 offset_right = 260.0

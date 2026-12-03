@@ -1,10 +1,10 @@
 extends Node
 
 const LEVELS := [
-	{"time": 45.0, "target": 60, "grow": 8.0},
-	{"time": 60.0, "target": 100, "grow": 10.0},
-	{"time": 60.0, "target": 140, "grow": 12.0},
-	{"time": 75.0, "target": 180, "grow": 14.0},
+	{"time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3},
+	{"time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6},
+	{"time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 12},
+	{"time": 75.0, "target": 180, "grow": 14.0, "cols": 12, "rows": 40},
 ]
 
 var current_level := 0

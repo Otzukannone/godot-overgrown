@@ -5,6 +5,13 @@
 [node name="Plot" type="Node2D" unique_id=1009318645]
 script = ExtResource("1_syd1t")
 
+[node name="Soil" type="ColorRect" parent="." unique_id=420060302]
+offset_left = -60.0
+offset_top = -60.0
+offset_right = 60.0
+offset_bottom = 60.0
+color = Color(0.51392937, 0.31356025, 0.15601301, 1)
+
 [node name="Body" type="ColorRect" parent="." unique_id=1991472697]
 offset_left = -40.0
 offset_top = -40.0
