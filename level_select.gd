@@ -53,6 +53,10 @@ func _ready():
 	UI.place(menu_btn, 30, 30, 170, 60)
 	menu_btn.pressed.connect(_to_menu)
 	add_child(menu_btn)
+	var shop_btn := UI.wood_button("MERCHANT [B]", 22)
+	UI.place(shop_btn, 1020, 30, 230, 60)
+	shop_btn.pressed.connect(_to_merchant)
+	add_child(shop_btn)
 
 	toast = UI.label("", 26, Color.WHITE, 8)
 	UI.place(toast, 240, 150, 800, 44)
@@ -129,9 +133,14 @@ func _pick(i: int):
 	Game.current_level = i
 	get_tree().change_scene_to_file(LEVEL_SCENE)
 
+func _to_merchant():
+	get_tree().change_scene_to_file("res://scenes/merchant.tscn")
+
 func _to_menu():
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 func _unhandled_input(event):
 	if event.is_action_pressed("ui_cancel"):
 		_to_menu()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_B:
+		_to_merchant()

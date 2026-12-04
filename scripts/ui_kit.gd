@@ -73,3 +73,22 @@ static func lift_on_focus(b: Control, amount := 10.0) -> void:
 		b.create_tween().tween_property(b, "position:y", base - amount, 0.08))
 	b.focus_exited.connect(func():
 		b.create_tween().tween_property(b, "position:y", base, 0.08))
+
+# A wide wooden row: name on the left, price (or status) on the right.
+static func shop_row(title: String, right_text: String, rect: Rect2) -> Button:
+	var b := wood_button(title, 26)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_constant_override("h_separation", 0)
+	var sb: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
+	sb.content_margin_left = 22
+	for k in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var s: StyleBoxFlat = b.get_theme_stylebox(k).duplicate()
+		s.content_margin_left = 22
+		b.add_theme_stylebox_override(k, s)
+	place(b, rect.position.x, rect.position.y, rect.size.x, rect.size.y)
+	var price := label(right_text, 26, Color("fff7c2"), 5, WOOD_DARK)
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	place(price, rect.size.x - 280, 0, 262, rect.size.y)
+	price.name = "Price"
+	b.add_child(price)
+	return b

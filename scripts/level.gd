@@ -6,6 +6,8 @@ const COIN_PER_TOMATO := 10
 const FIELD_TOP := 300.0     # where the field starts on screen
 const SIDE_MARGIN := 300.0   # grass left and right of the field
 const SOIL_COLOR := Color("5d3719")
+const UI := preload("res://scripts/ui_kit.gd")
+const GROCER_UI := preload("res://scripts/grocer_ui.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -17,6 +19,18 @@ var coins := 0
 var time_left := 0.0
 var running := true
 var world := Rect2()
+
+var base_weather := "clear"
+var rain_timer := 0.0
+var lb := {}                  # grocer items bought during this level
+var ab := {}                  # one-shot boosts from the merchant
+var shopping := false         # true while the grocer list is open
+var grocer_ui: Control
+var bag_label: Label
+var weather_label: Label
+var toast_label: Label
+var toast_time := 0.0
+var tint: ColorRect
 
 func _ready():
 	var data = Game.LEVELS[Game.current_level]
@@ -31,6 +45,7 @@ func _ready():
 			var plot = PLOT_SCENE.instantiate()
 			plot.grow_time = data.grow
 			plot.crop_parent = self
+			plot.level = self
 			plot.position = Vector2(col, row) * plot_spacing
 			$FieldPlane/Plots.add_child(plot)
 
@@ -39,6 +54,7 @@ func _ready():
 	$Player.delivered.connect(_on_delivered)
 	time_left = time_limit
 	$HUD/MessageLabel.visible = false
+	_setup_systems(data)
 	_update_hud()
 
 func _build_world():
@@ -78,6 +94,8 @@ func _build_world():
 	var bin: Node2D = $Bin
 	bin.reparent($FieldPlane, false)
 	bin.position = $FieldPlane.to_local(bin_spot)
+	_make_sign("BIN", bin_spot)
+	_make_grocer($Player.position + Vector2(-350, 0))
 
 	# player can walk from the horizon to the edges of the map
 	$Player.bounds = Rect2(14, 194, world.size.x - 28, world.size.y - 208)
@@ -107,16 +125,21 @@ func _add_camera():
 	cam.setup($Player, world)
 
 func _process(delta):
-	if not running:
+	if toast_time > 0.0:
+		toast_time -= delta
+		toast_label.modulate.a = clampf(toast_time / 0.5, 0.0, 1.0)
+	if not running or shopping:
 		return
+	if rain_timer > 0.0:
+		rain_timer = maxf(0.0, rain_timer - delta)
 	time_left -= delta
 	if time_left <= 0.0:
 		time_left = 0.0
 		_finish()
 	_update_hud()
 
-func _on_delivered(count):
-	coins += count * COIN_PER_TOMATO
+func _on_delivered(value):
+	coins += value
 	_update_hud()
 
 func _finish():
@@ -137,7 +160,7 @@ func _finish():
 	Game.save_game()
 
 func _unhandled_input(event):
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") and not shopping:
 		get_tree().change_scene_to_file("res://scenes/level_select.tscn")
 	elif not running and event.is_action_pressed("restart"):
 		get_tree().reload_current_scene()
@@ -148,3 +171,158 @@ func _unhandled_input(event):
 func _update_hud():
 	$HUD/CoinLabel.text = "Coins: %d / %d" % [coins, target_coins]
 	$HUD/TimeLabel.text = "Time: %d" % int(ceil(time_left))
+	if bag_label == null:
+		return
+	var p = $Player
+	bag_label.text = "Bag %d/%d    Seed: %s  [1 2 3]" % [
+		p.bag.size(), p.max_bag, Game.CROPS[p.seed_id].name]
+	var w := weather()
+	weather_label.text = "Weather: " + w.to_upper()
+	if rain_timer > 0.0:
+		weather_label.text += "  %ds" % int(ceil(rain_timer))
+	if w == "rain":
+		tint.color = Color(0.15, 0.25, 0.5, 0.22)
+	elif w == "dry":
+		tint.color = Color(1.0, 0.8, 0.3, 0.10)
+	else:
+		tint.color = Color(0, 0, 0, 0)
+
+# ---------- merchant upgrades, weather, grocer ----------
+func _setup_systems(data: Dictionary):
+	base_weather = str(data.get("weather", "clear"))
+	ab = Game.take_boosts()
+	if ab.get("time", false):
+		time_left += 10.0
+	var p = $Player
+	p.seed_id = Game.seed_id
+	p.message.connect(show_toast)
+	p.bag_changed.connect(_update_hud)
+	p.grocer_requested.connect(_open_grocer)
+
+	var tint_layer := CanvasLayer.new()
+	tint_layer.layer = 0
+	add_child(tint_layer)
+	tint = ColorRect.new()
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tint_layer.add_child(tint)
+	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	bag_label = UI.label("", 26, Color.WHITE, 6)
+	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UI.place(bag_label, 16, 64, 640, 36)
+	$HUD.add_child(bag_label)
+	weather_label = UI.label("", 26, Color.WHITE, 6)
+	weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(weather_label, 880, 64, 380, 36)
+	$HUD.add_child(weather_label)
+	toast_label = UI.label("", 32, Color.WHITE, 8)
+	UI.place(toast_label, 240, 560, 800, 50)
+	toast_label.modulate.a = 0.0
+	$HUD.add_child(toast_label)
+
+	grocer_ui = GROCER_UI.new()
+	grocer_ui.level = self
+	grocer_ui.closed.connect(_close_grocer)
+	$HUD.add_child(grocer_ui)
+	_refresh_stats()
+
+func weather() -> String:
+	if rain_timer > 0.0 or base_weather == "rain":
+		return "rain"
+	return base_weather
+
+# How fast crops grow right now (upgrades x weather x grocer mix).
+func grow_mul() -> float:
+	var m := 1.0 + 0.06 * int(Game.upgrades.get("fert", 0))
+	m *= float(Game.WEATHER_GROW[weather()])
+	if lb.get("fert", false):
+		m *= 1.25
+	return m
+
+func _refresh_stats():
+	var m := 1.0 + 0.06 * int(Game.upgrades.get("boots", 0))
+	if ab.get("drink", false):
+		m *= 1.12
+	if lb.get("shoes", false):
+		m *= 1.15
+	$Player.speed_mul = m
+	$Player.max_bag = 4 + int(Game.upgrades.get("bag", 0)) + (2 if lb.get("bag", false) else 0)
+	_update_hud()
+
+func show_toast(text: String):
+	toast_label.text = text
+	toast_label.modulate.a = 1.0
+	toast_time = 2.2
+
+func wallet() -> int:
+	return Game.money
+
+func _open_grocer():
+	if not running or shopping:
+		return
+	shopping = true
+	$Player.frozen = true
+	grocer_ui.open()
+
+func _close_grocer():
+	shopping = false
+	$Player.frozen = false
+
+func grocer_status(i: int) -> String:
+	var item: Dictionary = Game.GROCER[i]
+	if item.get("once", false) and lb.get(item.id, false):
+		return "ACTIVE"
+	return "%d coins" % int(item.price)
+
+# Buys GROCER[i] and returns the message to show in the list.
+func buy_grocer(i: int) -> String:
+	var item: Dictionary = Game.GROCER[i]
+	var id: String = item.id
+	if item.get("once", false) and lb.get(id, false):
+		return "Already active this level"
+	if Game.money < int(item.price):
+		return "Not enough coins"
+	var msg := "Bought: " + str(item.name)
+	if id == "pawang" or id == "air":
+		if weather() == "rain":
+			return "It is already raining!"
+		Game.money -= int(item.price)
+		if id == "air" or randf() < 0.4:
+			rain_timer = 20.0
+			msg = "Rain incoming! (20s)"
+		else:
+			msg = "The Pawang failed... sky stays dry."
+	else:
+		Game.money -= int(item.price)
+		lb[id] = true
+		if id == "time":
+			time_left += 10.0
+	Game.save_game()
+	_refresh_stats()
+	return msg
+
+# A flat pad on the field plane, like the bin, but teal.
+func _make_grocer(spot: Vector2):
+	var pad := Node2D.new()
+	pad.add_to_group("grocer")
+	var rim := ColorRect.new()
+	rim.color = Color(0.1, 0.35, 0.3)
+	rim.position = Vector2(-60, -60)
+	rim.size = Vector2(120, 120)
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(rim)
+	var body := ColorRect.new()
+	body.color = Color(0.2, 0.65, 0.55)
+	body.position = Vector2(-40, -40)
+	body.size = Vector2(80, 80)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(body)
+	$FieldPlane.add_child(pad)
+	pad.position = $FieldPlane.to_local(spot)
+	_make_sign("GROCER", spot)
+
+# Standing text above a pad so you can tell what it is.
+func _make_sign(text: String, spot: Vector2):
+	var sign_label := UI.label(text, 24, Color.WHITE, 6)
+	UI.place(sign_label, spot.x - 80.0, spot.y - 56.0, 160, 32)
+	add_child(sign_label)

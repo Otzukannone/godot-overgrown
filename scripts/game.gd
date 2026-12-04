@@ -4,17 +4,59 @@ const SLOT_COUNT := 3
 const START_MONEY := 30
 const OPTIONS_PATH := "user://options.json"
 
+# "weather" is dry, clear or rain. "grow" = seconds a tomato needs at normal speed.
 const LEVELS := [
-	{"name": "Dry Land", "time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3},
-	{"name": "First Clouds", "time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6},
-	{"name": "Monsoon Madness", "time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 12},
-	{"name": "The Great Drought", "time": 75.0, "target": 180, "grow": 14.0, "cols": 12, "rows": 40},
+	{"name": "Dry Land", "time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3,
+		"weather": "dry"},
+	{"name": "First Clouds", "time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6,
+		"weather": "clear"},
+	{"name": "Monsoon Madness", "time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 12,
+		"weather": "rain"},
+	{"name": "The Great Drought", "time": 75.0, "target": 180, "grow": 14.0, "cols": 12,
+		"rows": 40, "weather": "dry"},
+]
+
+# grow = how many times longer than a tomato; value = coins when delivered
+const CROPS := {
+	"tomato": {"name": "Tomato", "grow": 1.0, "value": 10, "color": Color(0.9, 0.15, 0.15),
+		"art_size": Vector2(28, 36)},
+	"corn": {"name": "Corn", "grow": 1.7, "value": 30, "color": Color(0.98, 0.8, 0.08),
+		"art_size": Vector2(24, 50)},
+	"melon": {"name": "Melon", "grow": 2.5, "value": 70, "color": Color(0.09, 0.64, 0.29),
+		"art_size": Vector2(40, 30)},
+}
+const WEATHER_GROW := {"rain": 1.3, "dry": 0.6, "clear": 1.0}
+
+# Merchant: permanent upgrades (kind "level" = one-shot boost for the next level only)
+const SHOP := [
+	{"id": "bag", "name": "Bigger Bag (+1 slot)", "base": 70, "limit": 3},
+	{"id": "boots", "name": "Fast Boots (+6% speed)", "base": 60, "limit": 3},
+	{"id": "fert", "name": "Fertilizer (+6% growth)", "base": 80, "limit": 3},
+	{"id": "corn", "name": "Corn Seeds (key 2)", "base": 100, "limit": 1},
+	{"id": "melon", "name": "Melon Seeds (key 3)", "base": 250, "limit": 1},
+	{"id": "drink", "name": "Energy Drink (+12% speed, next level)", "base": 35, "limit": 1,
+		"kind": "level"},
+	{"id": "time", "name": "Head Start (+10s, next level)", "base": 50, "limit": 1,
+		"kind": "level"},
+]
+
+# Grocer: bought during a level, lasts for that level only
+const GROCER := [
+	{"id": "pawang", "name": "Call the Pawang (40% rain)", "price": 25},
+	{"id": "air", "name": "Air Support: Cloud Seeding (rain)", "price": 70},
+	{"id": "shoes", "name": "Sprint Tonic (+15% speed)", "price": 40, "once": true},
+	{"id": "fert", "name": "Miracle Mix (+25% growth)", "price": 50, "once": true},
+	{"id": "bag", "name": "Big Basket (+2 bag slots)", "price": 35, "once": true},
+	{"id": "time", "name": "Extra Time (+10s)", "price": 60, "once": true},
 ]
 
 var current_level := 0
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0
 var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
+var upgrades := {"bag": 0, "boots": 0, "fert": 0, "corn": 0, "melon": 0}
+var boosts := {"drink": false, "time": false}   # bought for the next level
+var seed_id := "tomato"
 var options := {"fullscreen": false, "flash": true}
 
 func _ready():
@@ -59,6 +101,9 @@ func new_game(n: int):
 	current_slot = n
 	money = START_MONEY
 	stars = {}
+	upgrades = {"bag": 0, "boots": 0, "fert": 0, "corn": 0, "melon": 0}
+	boosts = {"drink": false, "time": false}
+	seed_id = "tomato"
 	save_game()
 
 func load_slot(n: int) -> bool:
@@ -69,6 +114,13 @@ func load_slot(n: int) -> bool:
 	money = int(d.get("money", 0))
 	var s = d.get("stars", {})
 	stars = s if s is Dictionary else {}
+	var u = d.get("upgrades", {})
+	for k in upgrades:
+		upgrades[k] = int(u.get(k, 0)) if u is Dictionary else 0
+	var b = d.get("boosts", {})
+	for k in boosts:
+		boosts[k] = bool(b.get(k, false)) if b is Dictionary else false
+	seed_id = str(d.get("seed", "tomato"))
 	return true
 
 func delete_slot(n: int):
@@ -82,7 +134,8 @@ func save_game():
 		return
 	var f := FileAccess.open(slot_path(current_slot), FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"money": money, "stars": stars}))
+		f.store_string(JSON.stringify({"money": money, "stars": stars,
+			"upgrades": upgrades, "boosts": boosts, "seed": seed_id}))
 
 # helpers for the slot cards
 func cleared_levels(d: Dictionary) -> int:
@@ -129,3 +182,40 @@ func apply_options():
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if options.get("fullscreen", false) \
 		else DisplayServer.WINDOW_MODE_WINDOWED
 	DisplayServer.window_set_mode(mode)
+
+# ---------- merchant ----------
+func shop_owned(item: Dictionary) -> int:
+	if item.get("kind", "") == "level":
+		return 1 if boosts.get(item.id, false) else 0
+	return int(upgrades.get(item.id, 0))
+
+func shop_cost(item: Dictionary) -> int:
+	if item.get("kind", "") == "level":
+		return int(item.base)
+	return roundi(item.base * (1.0 + shop_owned(item) * 0.8))
+
+# Buys SHOP[i] and returns the message to show.
+func buy_shop(i: int) -> String:
+	var item: Dictionary = SHOP[i]
+	if shop_owned(item) >= int(item.limit):
+		return "Already ready for the next level" if item.get("kind", "") == "level" \
+			else "Sold out!"
+	var cost := shop_cost(item)
+	if money < cost:
+		return "Not enough coins"
+	money -= cost
+	if item.get("kind", "") == "level":
+		boosts[item.id] = true
+	else:
+		upgrades[item.id] = int(upgrades[item.id]) + 1
+	save_game()
+	return "Bought: " + str(item.name)
+
+# Called when a level starts: hands over the one-shot boosts and clears them.
+func take_boosts() -> Dictionary:
+	var taken := boosts.duplicate()
+	boosts = {"drink": false, "time": false}
+	if seed_id != "tomato" and int(upgrades.get(seed_id, 0)) < 1:
+		seed_id = "tomato"
+	save_game()
+	return taken
