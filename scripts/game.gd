@@ -1,6 +1,9 @@
 extends Node
 
 const SLOT_COUNT := 3
+# No field may be bigger than this, whatever a level asks for.
+const MAX_COLS := 20   # plots across (left to right)
+const MAX_ROWS := 8    # plots deep (top to bottom)
 const START_MONEY := 30
 const OPTIONS_PATH := "user://options.json"
 
@@ -12,9 +15,9 @@ const LEVELS := [
 	{"name": "Island", "theme": "island", "weather": "rain",
 		"time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
-		"time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 12},
+		"time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 8},
 	{"name": "Battleground", "theme": "battle", "weather": "storm",
-		"time": 75.0, "target": 180, "grow": 14.0, "cols": 12, "rows": 40},
+		"time": 75.0, "target": 180, "grow": 14.0, "cols": 20, "rows": 8},
 ]
 
 # ground = grass/sand color, rim = path around each plot, soil = the plow,

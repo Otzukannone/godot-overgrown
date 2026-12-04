@@ -3,7 +3,8 @@ extends Node2D
 const PLOT_SCENE := preload("res://scenes/plot.tscn")
 const CAMERA_SCRIPT := preload("res://scripts/camera.gd")
 const COIN_PER_TOMATO := 10
-const FIELD_TOP := 300.0     # where the field starts on screen
+const HORIZON := 290.0       # where the backdrop ends and the ground starts
+const FIELD_TOP := 380.0     # where the field starts on screen
 const SIDE_MARGIN := 300.0   # grass left and right of the field
 const SOIL_COLOR := Color("5d3719")
 const UI := preload("res://scripts/ui_kit.gd")
@@ -45,8 +46,8 @@ func _ready():
 	var data = Game.LEVELS[Game.current_level]
 	time_limit = data.time
 	target_coins = data.target
-	cols = data.get("cols", cols)
-	rows = data.get("rows", rows)
+	cols = clampi(int(data.get("cols", cols)), 1, Game.MAX_COLS)
+	rows = clampi(int(data.get("rows", rows)), 1, Game.MAX_ROWS)
 	theme_id = str(data.get("theme", "green"))
 	theme = Game.THEMES[theme_id]
 	_build_world()  # must run before the plots are added
@@ -77,10 +78,10 @@ func _build_world():
 	# the same field after FieldPlane has squashed and slanted it
 	var to_level: Transform2D = $FieldPlane.transform * $FieldPlane/Plots.transform
 	var field: Rect2 = to_level * flat
-	var spawn_y := FIELD_TOP + field.size.y + 110.0
+	var spawn_y := FIELD_TOP + field.size.y + 70.0
 
 	world.size.x = maxf(screen.x, field.size.x + SIDE_MARGIN * 2.0)
-	world.size.y = maxf(screen.y, spawn_y + 120.0)
+	world.size.y = maxf(screen.y, spawn_y + 80.0)
 
 	# move the field: centred sideways, starting at FIELD_TOP
 	var target := Vector2((world.size.x - field.size.x) / 2.0, FIELD_TOP)
@@ -94,7 +95,7 @@ func _build_world():
 	if ground == null:  # no Ground in the scene, so make one
 		ground = ColorRect.new()
 		ground.color = theme.ground
-		ground.position.y = 180.0
+		ground.position.y = HORIZON
 		ground.z_index = -11
 		add_child(ground)
 	ground.size = Vector2(world.size.x, world.size.y - ground.position.y)
@@ -114,7 +115,7 @@ func _build_world():
 	_make_grocer($Player.position + Vector2(-350, 0))
 
 	# player can walk from the horizon to the edges of the map
-	$Player.bounds = Rect2(14, 194, world.size.x - 28, world.size.y - 208)
+	$Player.bounds = Rect2(14, HORIZON + 14.0, world.size.x - 28, world.size.y - HORIZON - 28.0)
 
 # the lighter soil under the plots, sized from cols and rows
 func _add_soil():
@@ -282,13 +283,14 @@ func weather() -> String:
 # Replaces the grey placeholder bands with the animated sky for this theme.
 func _build_backdrop():
 	$Vista.color = theme.sky
+	$Vista.size.y = HORIZON
 	$DistantBG.visible = false
 	for k in ["back", "front"]:
 		var v = VISTA_FX.new()
 		v.theme_id = theme_id
 		v.layer = k
 		v.z_index = -29 if k == "back" else -19
-		v.size = Vector2(world.size.x, 190)
+		v.size = Vector2(world.size.x, HORIZON + 10.0)
 		add_child(v)
 
 # How fast crops grow right now (upgrades x weather x grocer mix).

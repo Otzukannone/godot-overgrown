@@ -3,6 +3,12 @@ extends Control
 # layer "back" sits behind the distant scenery, "front" in front of it.
 # theme_id: green, island, desert, battle.
 
+const BASE_H := 190.0   # the scenery below is drawn for a 190px-tall band
+const SKY_TOP := {
+	"green": Color("3d9bff"), "island": Color("49b4ff"),
+	"desert": Color("f0b868"), "battle": Color("2b0d0a"),
+}
+
 var theme_id := "green"
 var layer := "back"
 var t := 0.0
@@ -15,6 +21,11 @@ func _process(delta):
 	queue_redraw()
 
 func _draw():
+	# A taller backdrop gets more plain sky on top; the scenery sits at the bottom.
+	var dy := maxf(0.0, size.y - BASE_H)
+	if layer == "back" and dy > 0.0:
+		draw_rect(Rect2(0, 0, size.x, dy + 1.0), SKY_TOP[theme_id])
+	draw_set_transform(Vector2(0, dy), 0.0, Vector2.ONE)
 	var method := "_%s_%s" % [layer, theme_id]
 	if has_method(method):
 		call(method)
@@ -46,11 +57,11 @@ func _drift(i: int, speed: float, spacing: float) -> float:
 
 # ---------- overgrown lands ----------
 func _back_green():
-	_grad(0, size.y, Color("3d9bff"), Color("bde6ff"))
+	_grad(0, BASE_H, Color("3d9bff"), Color("bde6ff"))
 	for i in 7:
 		_cloud(Vector2(_drift(i, 6.0 + i * 2.0, 230.0), 26.0 + (i * 37) % 70), 0.8 + (i % 3) * 0.25)
-	_ridge(120, 14, 0.004, 0.0, Color("7cc48a"), size.y)
-	_ridge(150, 10, 0.006, 2.0, Color("4fa05a"), size.y)
+	_ridge(120, 14, 0.004, 0.0, Color("7cc48a"), BASE_H)
+	_ridge(150, 10, 0.006, 2.0, Color("4fa05a"), BASE_H)
 
 func _front_green():
 	var i := 0
@@ -68,7 +79,7 @@ func _front_green():
 # ---------- island ----------
 func _back_island():
 	_grad(0, 110, Color("49b4ff"), Color("cdf0ff"))
-	_grad(110, size.y, Color("1fa0e0"), Color("0b6fb8"))
+	_grad(110, BASE_H, Color("1fa0e0"), Color("0b6fb8"))
 	for i in 3:
 		_cloud(Vector2(_drift(i, 7.0, 520.0), 30.0 + i * 22.0), 0.8)
 	# far island with two tiny palms
@@ -117,7 +128,7 @@ func _front_island():
 
 # ---------- dry lands ----------
 func _back_desert():
-	_grad(0, size.y, Color("f0b868"), Color("ffe9be"))
+	_grad(0, BASE_H, Color("f0b868"), Color("ffe9be"))
 	var sun := Vector2(size.x * 0.72, 62)
 	draw_circle(sun, 90, Color(1, 0.95, 0.7, 0.10))
 	draw_circle(sun, 62, Color(1, 0.95, 0.7, 0.18))
@@ -127,7 +138,7 @@ func _back_desert():
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(x - 90, 190), Vector2(x - 70, 112), Vector2(x + 70, 112), Vector2(x + 90, 190)]),
 			Color("c88a4e"))
-	_ridge(140, 8, 0.005, 1.0, Color("e0a35a"), size.y)
+	_ridge(140, 8, 0.005, 1.0, Color("e0a35a"), BASE_H)
 
 func _front_desert():
 	_ridge(165, 10, 0.004, 0.5, Color("d99a4e"), 190.0)
@@ -151,7 +162,7 @@ func _front_desert():
 
 # ---------- battleground ----------
 func _back_battle():
-	_grad(0, size.y, Color("2b0d0a"), Color("e8742a"))
+	_grad(0, BASE_H, Color("2b0d0a"), Color("e8742a"))
 	_ridge(36, 16, 0.006, 0.7, Color(0.1, 0.04, 0.03, 0.7), 0.0)
 	var sun := Vector2(size.x * 0.55, 176)
 	draw_circle(sun, 110, Color(1, 0.6, 0.2, 0.12))
