@@ -120,8 +120,9 @@ func _select(i: int):
 		buttons[k].create_tween().tween_property(buttons[k], "scale", target, 0.08)
 	var d: Dictionary = Game.LEVELS[i]
 	info_title.text = "Level %d: %s" % [i + 1, d.get("name", "")]
-	info_sub.text = "Target %d coins   |   %ds   |   %d x %d plots" % [
-		d.target, int(d.time), int(d.get("cols", 3)), int(d.get("rows", 3))]
+	info_sub.text = "Target %d coins   |   %ds   |   %s   |   %d x %d plots" % [
+		d.target, int(d.time), str(d.get("weather", "clear")).to_upper(),
+		int(d.get("cols", 3)), int(d.get("rows", 3))]
 
 func _pick(i: int):
 	if not Game.unlocked(i):

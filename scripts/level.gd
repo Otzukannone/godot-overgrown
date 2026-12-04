@@ -8,6 +8,8 @@ const SIDE_MARGIN := 300.0   # grass left and right of the field
 const SOIL_COLOR := Color("5d3719")
 const UI := preload("res://scripts/ui_kit.gd")
 const GROCER_UI := preload("res://scripts/grocer_ui.gd")
+const VISTA_FX := preload("res://scripts/vista_fx.gd")
+const WEATHER_FX := preload("res://scripts/weather_fx.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -31,6 +33,13 @@ var weather_label: Label
 var toast_label: Label
 var toast_time := 0.0
 var tint: ColorRect
+var theme_id := "green"
+var theme := {}
+var fx
+var flash_rect: ColorRect
+var flash := 0.0
+var bolt_timer := 8.0
+var last_weather := ""
 
 func _ready():
 	var data = Game.LEVELS[Game.current_level]
@@ -38,6 +47,8 @@ func _ready():
 	target_coins = data.target
 	cols = data.get("cols", cols)
 	rows = data.get("rows", rows)
+	theme_id = str(data.get("theme", "green"))
+	theme = Game.THEMES[theme_id]
 	_build_world()  # must run before the plots are added
 	# Plots sit on a flat square grid; FieldPlane squashes and slants it.
 	for row in rows:
@@ -46,6 +57,8 @@ func _ready():
 			plot.grow_time = data.grow
 			plot.crop_parent = self
 			plot.level = self
+			plot.rim_color = theme.rim
+			plot.body_color = theme.soil
 			plot.position = Vector2(col, row) * plot_spacing
 			$FieldPlane/Plots.add_child(plot)
 
@@ -80,11 +93,14 @@ func _build_world():
 	var ground := get_node_or_null("Ground") as ColorRect
 	if ground == null:  # no Ground in the scene, so make one
 		ground = ColorRect.new()
-		ground.color = Color(0.02, 0.94, 0.02)
+		ground.color = theme.ground
 		ground.position.y = 180.0
 		ground.z_index = -11
 		add_child(ground)
 	ground.size = Vector2(world.size.x, world.size.y - ground.position.y)
+	var plane_ground := get_node_or_null("FieldPlane/Ground") as ColorRect
+	if plane_ground:
+		plane_ground.visible = false   # the level-wide ground above replaces it
 
 	# player and bin go just below the middle of the last row
 	var bottom_middle: Vector2 = to_level * Vector2(flat.get_center().x, flat.end.y) + shift
@@ -125,6 +141,10 @@ func _add_camera():
 	cam.setup($Player, world)
 
 func _process(delta):
+	if flash > 0.0:
+		flash = maxf(0.0, flash - delta * 2.0)
+	if flash_rect:
+		flash_rect.color.a = flash * 0.6 if Game.options.get("flash", true) else 0.0
 	if toast_time > 0.0:
 		toast_time -= delta
 		toast_label.modulate.a = clampf(toast_time / 0.5, 0.0, 1.0)
@@ -132,6 +152,15 @@ func _process(delta):
 		return
 	if rain_timer > 0.0:
 		rain_timer = maxf(0.0, rain_timer - delta)
+	var now := weather()
+	if now != last_weather:
+		last_weather = now
+		_refresh_stats()   # mud in a storm changes your speed
+	if now == "storm":
+		bolt_timer -= delta
+		if bolt_timer <= 0.0:
+			flash = 1.0
+			bolt_timer = randf_range(6.0, 14.0)
 	time_left -= delta
 	if time_left <= 0.0:
 		time_left = 0.0
@@ -180,12 +209,15 @@ func _update_hud():
 	weather_label.text = "Weather: " + w.to_upper()
 	if rain_timer > 0.0:
 		weather_label.text += "  %ds" % int(ceil(rain_timer))
-	if w == "rain":
+	if w == "storm":
+		tint.color = Color(0.1, 0.15, 0.3, 0.30)
+	elif w == "rain":
 		tint.color = Color(0.15, 0.25, 0.5, 0.22)
 	elif w == "dry":
 		tint.color = Color(1.0, 0.8, 0.3, 0.10)
 	else:
 		tint.color = Color(0, 0, 0, 0)
+	fx.mode = w
 
 # ---------- merchant upgrades, weather, grocer ----------
 func _setup_systems(data: Dictionary):
@@ -202,10 +234,24 @@ func _setup_systems(data: Dictionary):
 	var tint_layer := CanvasLayer.new()
 	tint_layer.layer = 0
 	add_child(tint_layer)
+	var theme_tint := ColorRect.new()
+	theme_tint.color = theme.tint
+	theme_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tint_layer.add_child(theme_tint)
+	theme_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tint = ColorRect.new()
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tint_layer.add_child(tint)
 	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fx = WEATHER_FX.new()
+	fx.ambient = "embers" if theme_id == "battle" else ""
+	tint_layer.add_child(fx)
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(1, 1, 1, 0)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tint_layer.add_child(flash_rect)
+	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_backdrop()
 
 	bag_label = UI.label("", 26, Color.WHITE, 6)
 	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -227,9 +273,23 @@ func _setup_systems(data: Dictionary):
 	_refresh_stats()
 
 func weather() -> String:
+	if base_weather == "storm":
+		return "storm"
 	if rain_timer > 0.0 or base_weather == "rain":
 		return "rain"
 	return base_weather
+
+# Replaces the grey placeholder bands with the animated sky for this theme.
+func _build_backdrop():
+	$Vista.color = theme.sky
+	$DistantBG.visible = false
+	for k in ["back", "front"]:
+		var v = VISTA_FX.new()
+		v.theme_id = theme_id
+		v.layer = k
+		v.z_index = -29 if k == "back" else -19
+		v.size = Vector2(world.size.x, 190)
+		add_child(v)
 
 # How fast crops grow right now (upgrades x weather x grocer mix).
 func grow_mul() -> float:
@@ -245,6 +305,8 @@ func _refresh_stats():
 		m *= 1.12
 	if lb.get("shoes", false):
 		m *= 1.15
+	if weather() == "storm":
+		m *= 0.8   # mud
 	$Player.speed_mul = m
 	$Player.max_bag = 4 + int(Game.upgrades.get("bag", 0)) + (2 if lb.get("bag", false) else 0)
 	_update_hud()
@@ -284,7 +346,7 @@ func buy_grocer(i: int) -> String:
 		return "Not enough coins"
 	var msg := "Bought: " + str(item.name)
 	if id == "pawang" or id == "air":
-		if weather() == "rain":
+		if weather() == "rain" or weather() == "storm":
 			return "It is already raining!"
 		Game.money -= int(item.price)
 		if id == "air" or randf() < 0.4:

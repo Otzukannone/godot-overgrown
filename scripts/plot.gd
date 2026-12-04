@@ -12,11 +12,16 @@ var need := 8.0
 var crop_parent: Node            # holds the standing crops
 var level: Node                  # asked for grow_mul() every frame
 
+var rim_color := Color(0.51, 0.31, 0.16)   # path around the plot
+var body_color := Color(0.23, 0.05, 0.0)    # the plow itself
+
 var crop: Node2D
 var crop_art: ColorRect
 
 func _ready():
 	add_to_group("plots")
+	$Soil.color = rim_color
+	$Body.color = body_color
 	_make_crop()
 	_refresh()
 

@@ -4,17 +4,31 @@ const SLOT_COUNT := 3
 const START_MONEY := 30
 const OPTIONS_PATH := "user://options.json"
 
-# "weather" is dry, clear or rain. "grow" = seconds a tomato needs at normal speed.
+# "theme" picks colors and the animated backdrop (see THEMES).
+# "weather" is clear, dry, rain or storm. "grow" = seconds a tomato needs at normal speed.
 const LEVELS := [
-	{"name": "Dry Land", "time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3,
-		"weather": "dry"},
-	{"name": "First Clouds", "time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6,
-		"weather": "clear"},
-	{"name": "Monsoon Madness", "time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 12,
-		"weather": "rain"},
-	{"name": "The Great Drought", "time": 75.0, "target": 180, "grow": 14.0, "cols": 12,
-		"rows": 40, "weather": "dry"},
+	{"name": "Overgrown Lands", "theme": "green", "weather": "clear",
+		"time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3},
+	{"name": "Island", "theme": "island", "weather": "rain",
+		"time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6},
+	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
+		"time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 12},
+	{"name": "Battleground", "theme": "battle", "weather": "storm",
+		"time": 75.0, "target": 180, "grow": 14.0, "cols": 12, "rows": 40},
 ]
+
+# ground = grass/sand color, rim = path around each plot, soil = the plow,
+# sky = top of the sky (backup color), tint = a colour wash over the whole screen
+const THEMES := {
+	"green": {"ground": Color("3f9b3a"), "rim": Color("8b5a2b"), "soil": Color("3a1a0a"),
+		"sky": Color("3d9bff"), "tint": Color(0, 0, 0, 0)},
+	"island": {"ground": Color("52b043"), "rim": Color("e3c785"), "soil": Color("3b1c0e"),
+		"sky": Color("49b4ff"), "tint": Color(0, 0, 0, 0)},
+	"desert": {"ground": Color("e0a95a"), "rim": Color("d2a05a"), "soil": Color("8a4a22"),
+		"sky": Color("f0b868"), "tint": Color(1.0, 0.7, 0.3, 0.06)},
+	"battle": {"ground": Color("3d4a2a"), "rim": Color("6b3a1a"), "soil": Color("2a140c"),
+		"sky": Color("2b0d0a"), "tint": Color(0.25, 0.05, 0.0, 0.2)},
+}
 
 # grow = how many times longer than a tomato; value = coins when delivered
 const CROPS := {
@@ -25,7 +39,7 @@ const CROPS := {
 	"melon": {"name": "Melon", "grow": 2.5, "value": 70, "color": Color(0.09, 0.64, 0.29),
 		"art_size": Vector2(40, 30)},
 }
-const WEATHER_GROW := {"rain": 1.3, "dry": 0.6, "clear": 1.0}
+const WEATHER_GROW := {"rain": 1.3, "storm": 1.2, "dry": 0.6, "clear": 1.0}
 
 # Merchant: permanent upgrades (kind "level" = one-shot boost for the next level only)
 const SHOP := [
