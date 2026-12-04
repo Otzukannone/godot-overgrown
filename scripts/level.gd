@@ -124,19 +124,26 @@ func _finish():
 	$Player.set_physics_process(false)
 	$Player.set_process_unhandled_input(false)
 	if coins >= target_coins:
-		$HUD/MessageLabel.text = "LEVEL CLEARED!  R = replay"
+		$HUD/MessageLabel.text = "LEVEL CLEARED!  R = replay   Enter = levels"
 	else:
-		$HUD/MessageLabel.text = "TIME'S UP!  R = retry"
+		$HUD/MessageLabel.text = "TIME'S UP!  R = retry   Enter = levels"
 	$HUD/MessageLabel.visible = true
 
 	var earned = Game.stars_for(coins, target_coins)
 	var key = str(Game.current_level)
 	Game.stars[key] = max(earned, int(Game.stars.get(key, 0)))
+	# cleared: keep every coin; missed: a third of them as consolation
+	Game.money += coins if coins >= target_coins else int(coins / 3.0)
 	Game.save_game()
 
 func _unhandled_input(event):
-	if not running and event.is_action_pressed("restart"):
+	if event.is_action_pressed("ui_cancel"):
+		get_tree().change_scene_to_file("res://scenes/level_select.tscn")
+	elif not running and event.is_action_pressed("restart"):
 		get_tree().reload_current_scene()
+	elif not running and event is InputEventKey and event.pressed \
+			and event.keycode == KEY_ENTER:
+		get_tree().change_scene_to_file("res://scenes/level_select.tscn")
 
 func _update_hud():
 	$HUD/CoinLabel.text = "Coins: %d / %d" % [coins, target_coins]

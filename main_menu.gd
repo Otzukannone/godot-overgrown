@@ -1,11 +1,401 @@
 extends Control
 
-func _on_play_pressed():
-	Game.current_level = 0
-	get_tree().change_scene_to_file("res://scenes/level_test.tscn")
+const UI := preload("res://scripts/ui_kit.gd")
+const SKY := preload("res://scripts/sky_bg.gd")
+const ICONS := preload("res://scripts/icons.gd")
+const LEVEL_SELECT := "res://scenes/level_select.tscn"
 
-func _on_levels_pressed():
-	get_tree().change_scene_to_file("res://scenes/level_select.tscn")
+var current := "menu"
+var slot_mode := "new"            # "new" or "load"
+var screens := {}                 # screen name -> Control
+var menu_buttons: Array[Button] = []
+var cards: Array[Button] = []
+var card_labels: Array = []       # per card: {"empty", "levels", "stars", "coins"}
+var delete_buttons: Array[Button] = []
+var slot_title: Label
+var slot_hint: Label
+var slot_back: Button
+var option_buttons := {}
+var option_back: Button
+var dialog: Control
+var dialog_msg: Label
+var dialog_yes: Button
+var dialog_no: Button
+var on_yes := Callable()
+var dialog_back := "menu"
+var toast: Label
+var toast_time := 0.0
 
-func _on_quit_pressed():
-	get_tree().quit()
+func _ready():
+	var sky = SKY.new()
+	add_child(sky)
+	for key in ["menu", "slots", "options"]:
+		var s := Control.new()
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(s)
+		s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		screens[key] = s
+	_build_slots()
+	_build_options()
+	_build_dialog()
+	toast = UI.label("", 28, Color.WHITE, 8)
+	UI.place(toast, 240, 440, 800, 50)
+	toast.visible = false
+	add_child(toast)
+	show_screen("menu")
+
+func _process(delta):
+	if toast_time > 0.0:
+		toast_time -= delta
+		toast.modulate.a = clampf(toast_time / 0.5, 0.0, 1.0)
+		if toast_time <= 0.0:
+			toast.visible = false
+
+func show_toast(text: String):
+	toast.text = text
+	toast.visible = true
+	toast.modulate.a = 1.0
+	toast_time = 2.2
+
+# ---------- screens ----------
+func show_screen(key: String):
+	current = key
+	if key == "menu":
+		_build_menu()
+	elif key == "slots":
+		_refresh_slots()
+	elif key == "options":
+		_refresh_options()
+	for k in screens:
+		screens[k].visible = (k == key)
+	_focus_default.call_deferred()
+
+func _focus_default():
+	var target: Control = null
+	if current == "menu" and not menu_buttons.is_empty():
+		target = menu_buttons[0]
+	elif current == "slots":
+		target = cards[0]
+	elif current == "options":
+		target = option_buttons["fullscreen"]
+	if target:
+		target.grab_focus()
+
+# ---------- main menu ----------
+func _build_menu():
+	var root: Control = screens["menu"]
+	for c in root.get_children():
+		c.queue_free()
+	menu_buttons.clear()
+
+	var board := Panel.new()
+	board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 24))
+	UI.place(board, 290, 40, 700, 310)
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(board)
+	var inner := Panel.new()
+	inner.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Color(0, 0, 0, 0), 0, 14, false))
+	UI.place(inner, 308, 58, 664, 274)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(inner)
+	for k in range(1, 5):
+		var line := ColorRect.new()
+		line.color = Color(0.48, 0.23, 0.06, 0.3)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.place(line, 308, 58 + k * 274.0 / 5.0, 664, 2)
+		root.add_child(line)
+	for t in [["FARM", 48.0], ["RUSH", 178.0]]:
+		var l := UI.label(t[0], 108, Color("e8872b"), 18, UI.BOARD_DARK)
+		UI.place(l, 290, t[1], 700, 130)
+		root.add_child(l)
+
+	var items := [["NEW GAME", "sprout"]]
+	if Game.any_save():
+		items.append(["LOAD", "tomato"])
+	items.append(["OPTIONS", "gear"])
+	if not OS.has_feature("web"):
+		items.append(["EXIT", "door"])
+	var n := items.size()
+	var bw := 210.0
+	var bh := 170.0
+	var gap := 30.0
+	var x0 := (1280.0 - (n * bw + (n - 1) * gap)) / 2.0
+	for i in n:
+		var b := Button.new()
+		UI.style_button(b)
+		UI.place(b, x0 + i * (bw + gap), 450, bw, bh)
+		UI.grab_on_hover(b)
+		UI.lift_on_focus(b)
+		b.pressed.connect(_menu_action.bind(items[i][0]))
+		root.add_child(b)
+		var l := UI.label(items[i][0], 30, Color.WHITE, 6, UI.WOOD_DARK)
+		UI.place(l, 0, 14, bw, 44)
+		b.add_child(l)
+		var icon = ICONS.new()
+		icon.kind = items[i][1]
+		UI.place(icon, 0, 70, bw, 90)
+		b.add_child(icon)
+		menu_buttons.append(b)
+	for i in n:
+		menu_buttons[i].focus_neighbor_left = menu_buttons[i].get_path_to(menu_buttons[(i + n - 1) % n])
+		menu_buttons[i].focus_neighbor_right = menu_buttons[i].get_path_to(menu_buttons[(i + 1) % n])
+		menu_buttons[i].focus_neighbor_top = NodePath(".")
+		menu_buttons[i].focus_neighbor_bottom = NodePath(".")
+	var hint := UI.label("Arrow keys + Enter, or click", 20, Color.WHITE, 4)
+	UI.place(hint, 340, 670, 600, 32)
+	root.add_child(hint)
+
+func _menu_action(label: String):
+	if label == "NEW GAME":
+		if Game.any_save():
+			_confirm("Start a new game?", func(): _open_slots("new"), "menu")
+		else:
+			_open_slots("new")
+	elif label == "LOAD":
+		_open_slots("load")
+	elif label == "OPTIONS":
+		show_screen("options")
+	else:
+		get_tree().quit()
+
+# ---------- save slots ----------
+func _build_slots():
+	var root: Control = screens["slots"]
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.08, 0.16, 0.45)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot_title = UI.label("", 56, Color("facc15"), 10)
+	UI.place(slot_title, 190, 40, 900, 80)
+	root.add_child(slot_title)
+	slot_hint = UI.label("", 24)
+	UI.place(slot_hint, 190, 125, 900, 36)
+	root.add_child(slot_hint)
+
+	var cw := 330.0
+	var gap := 40.0
+	var x0 := (1280.0 - (3 * cw + 2 * gap)) / 2.0
+	for i in Game.SLOT_COUNT:
+		var card := Button.new()
+		UI.style_button(card, 16)
+		UI.place(card, x0 + i * (cw + gap), 190, cw, 340)
+		UI.grab_on_hover(card)
+		UI.lift_on_focus(card)
+		card.pressed.connect(_slot_pressed.bind(i))
+		root.add_child(card)
+		var t := UI.label("SLOT %d" % (i + 1), 38, Color.WHITE, 6, UI.WOOD_DARK)
+		UI.place(t, 0, 16, cw, 56)
+		card.add_child(t)
+		var lbl := {}
+		lbl["empty"] = UI.label("EMPTY", 46, Color("e5e7eb"), 6, UI.WOOD_DARK)
+		UI.place(lbl["empty"], 0, 140, cw, 60)
+		lbl["levels"] = UI.label("", 28, Color.WHITE, 5, UI.WOOD_DARK)
+		UI.place(lbl["levels"], 0, 100, cw, 40)
+		lbl["stars"] = UI.label("", 28, Color("fde68a"), 5, UI.WOOD_DARK)
+		UI.place(lbl["stars"], 0, 146, cw, 40)
+		lbl["coins"] = UI.label("", 28, Color.WHITE, 5, UI.WOOD_DARK)
+		UI.place(lbl["coins"], 0, 192, cw, 40)
+		for k in lbl:
+			card.add_child(lbl[k])
+		card_labels.append(lbl)
+		var del := Button.new()
+		del.text = "DELETE"
+		del.add_theme_font_size_override("font_size", 22)
+		del.focus_mode = Control.FOCUS_NONE
+		del.add_theme_stylebox_override("normal", UI.box(Color("b91c1c"), Color("7f1d1d"), 3, 8, false))
+		del.add_theme_stylebox_override("hover", UI.box(Color("dc2626"), Color("7f1d1d"), 3, 8, false))
+		del.add_theme_stylebox_override("pressed", UI.box(Color("991b1b"), Color("7f1d1d"), 3, 8, false))
+		UI.place(del, 60, 272, cw - 120, 48)
+		del.pressed.connect(_ask_delete.bind(i))
+		card.add_child(del)
+		cards.append(card)
+		delete_buttons.append(del)
+	slot_back = UI.wood_button("BACK", 30)
+	UI.place(slot_back, 540, 580, 200, 70)
+	slot_back.pressed.connect(show_screen.bind("menu"))
+	root.add_child(slot_back)
+	for i in cards.size():
+		var n := cards.size()
+		cards[i].focus_neighbor_left = cards[i].get_path_to(cards[(i + n - 1) % n])
+		cards[i].focus_neighbor_right = cards[i].get_path_to(cards[(i + 1) % n])
+		cards[i].focus_neighbor_bottom = cards[i].get_path_to(slot_back)
+		cards[i].focus_neighbor_top = NodePath(".")
+	slot_back.focus_neighbor_top = slot_back.get_path_to(cards[1])
+	slot_back.focus_neighbor_left = NodePath(".")
+	slot_back.focus_neighbor_right = NodePath(".")
+	slot_back.focus_neighbor_bottom = NodePath(".")
+
+func _open_slots(mode: String):
+	slot_mode = mode
+	show_screen("slots")
+
+func _refresh_slots():
+	if slot_mode == "new":
+		slot_title.text = "CHOOSE A SAVE SLOT"
+		slot_hint.text = "Pick an empty slot for your new farm"
+	else:
+		slot_title.text = "LOAD GAME"
+		slot_hint.text = "Pick a save to continue   (Delete / X = delete)"
+	for i in cards.size():
+		var d := Game.read_slot(i)
+		var has := not d.is_empty()
+		var lbl: Dictionary = card_labels[i]
+		lbl["empty"].visible = not has
+		lbl["levels"].visible = has
+		lbl["stars"].visible = has
+		lbl["coins"].visible = has
+		if has:
+			lbl["levels"].text = "Levels: %d/%d" % [Game.cleared_levels(d), Game.LEVELS.size()]
+			lbl["stars"].text = "Stars: %d" % Game.total_stars(d)
+			lbl["coins"].text = "Coins: %d" % int(d.get("money", 0))
+		delete_buttons[i].visible = has and slot_mode == "load"
+		var dimmed := (slot_mode == "new" and has) or (slot_mode == "load" and not has)
+		cards[i].modulate.a = 0.55 if dimmed else 1.0
+
+func _slot_pressed(i: int):
+	var has := Game.has_slot(i)
+	if slot_mode == "new":
+		if has:
+			show_toast("Slot in use - pick an empty slot")
+			return
+		Game.new_game(i)
+	else:
+		if not has:
+			show_toast("That slot is empty")
+			return
+		Game.load_slot(i)
+	Game.current_level = Game.first_open_level()
+	get_tree().change_scene_to_file(LEVEL_SELECT)
+
+func _ask_delete(i: int):
+	_confirm("Delete Slot %d?" % (i + 1), func():
+		Game.delete_slot(i)
+		if Game.any_save():
+			_open_slots("load")
+		else:
+			show_screen("menu"), "slots")
+
+# ---------- options ----------
+func _build_options():
+	var root: Control = screens["options"]
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.08, 0.16, 0.45)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var title := UI.label("OPTIONS", 56, Color("facc15"), 10)
+	UI.place(title, 290, 60, 700, 80)
+	root.add_child(title)
+	var rows := [["fullscreen", "Fullscreen"], ["flash", "Lightning flash"]]
+	for i in rows.size():
+		var b := UI.wood_button("", 32)
+		UI.place(b, 380, 220 + i * 100, 520, 72)
+		b.pressed.connect(_toggle_option.bind(rows[i][0]))
+		root.add_child(b)
+		b.set_meta("title", rows[i][1])
+		option_buttons[rows[i][0]] = b
+	option_back = UI.wood_button("BACK", 30)
+	UI.place(option_back, 540, 480, 200, 70)
+	option_back.pressed.connect(show_screen.bind("menu"))
+	root.add_child(option_back)
+	var fs: Button = option_buttons["fullscreen"]
+	var fl: Button = option_buttons["flash"]
+	fs.focus_neighbor_bottom = fs.get_path_to(fl)
+	fs.focus_neighbor_top = fs.get_path_to(option_back)
+	fl.focus_neighbor_top = fl.get_path_to(fs)
+	fl.focus_neighbor_bottom = fl.get_path_to(option_back)
+	option_back.focus_neighbor_top = option_back.get_path_to(fl)
+	option_back.focus_neighbor_bottom = option_back.get_path_to(fs)
+	for b in [fs, fl, option_back]:
+		b.focus_neighbor_left = NodePath(".")
+		b.focus_neighbor_right = NodePath(".")
+
+func _refresh_options():
+	for key in option_buttons:
+		var b: Button = option_buttons[key]
+		b.text = "%s:  %s" % [b.get_meta("title"), "ON" if Game.options.get(key, false) else "OFF"]
+
+func _toggle_option(key: String):
+	Game.options[key] = not Game.options.get(key, false)
+	Game.save_options()
+	Game.apply_options()
+	_refresh_options()
+
+# ---------- confirm dialog ----------
+func _build_dialog():
+	dialog = Control.new()
+	dialog.visible = false
+	add_child(dialog)
+	dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dialog.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var board := Panel.new()
+	board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 20))
+	UI.place(board, 380, 230, 520, 260)
+	dialog.add_child(board)
+	var inner := Panel.new()
+	inner.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Color(0, 0, 0, 0), 0, 12, false))
+	UI.place(inner, 398, 248, 484, 224)
+	dialog.add_child(inner)
+	dialog_msg = UI.label("", 38, UI.INK)
+	UI.place(dialog_msg, 398, 270, 484, 70)
+	dialog.add_child(dialog_msg)
+	dialog_yes = UI.wood_button("YES", 30)
+	UI.place(dialog_yes, 430, 370, 170, 66)
+	dialog_yes.pressed.connect(_close_dialog.bind(true))
+	dialog.add_child(dialog_yes)
+	dialog_no = UI.wood_button("NO", 30)
+	UI.place(dialog_no, 680, 370, 170, 66)
+	dialog_no.pressed.connect(_close_dialog.bind(false))
+	dialog.add_child(dialog_no)
+	dialog_yes.focus_neighbor_left = dialog_yes.get_path_to(dialog_no)
+	dialog_yes.focus_neighbor_right = dialog_yes.get_path_to(dialog_no)
+	dialog_yes.focus_neighbor_top = NodePath(".")
+	dialog_yes.focus_neighbor_bottom = NodePath(".")
+	dialog_no.focus_neighbor_left = dialog_no.get_path_to(dialog_yes)
+	dialog_no.focus_neighbor_right = dialog_no.get_path_to(dialog_yes)
+	dialog_no.focus_neighbor_top = NodePath(".")
+	dialog_no.focus_neighbor_bottom = NodePath(".")
+
+func _confirm(msg: String, yes: Callable, back: String):
+	on_yes = yes
+	dialog_back = back
+	dialog_msg.text = msg
+	_lock_focus(true)
+	dialog.visible = true
+	dialog_yes.grab_focus()
+
+func _close_dialog(accepted: bool):
+	dialog.visible = false
+	_lock_focus(false)
+	if accepted:
+		on_yes.call()
+	else:
+		show_screen(dialog_back)
+
+# While the dialog is open, the screen behind it must not take keyboard focus.
+func _lock_focus(lock: bool):
+	for b in screens[current].find_children("*", "Button", true, false):
+		if lock:
+			b.set_meta("focus_before", b.focus_mode)
+			b.focus_mode = Control.FOCUS_NONE
+		elif b.has_meta("focus_before"):
+			b.focus_mode = b.get_meta("focus_before")
+
+# ---------- keys ----------
+func _unhandled_input(event):
+	if event.is_action_pressed("ui_cancel"):
+		if dialog.visible:
+			_close_dialog(false)
+		elif current != "menu":
+			show_screen("menu")
+		get_viewport().set_input_as_handled()
+	elif current == "slots" and slot_mode == "load" and not dialog.visible \
+			and event is InputEventKey and event.pressed \
+			and (event.keycode == KEY_DELETE or event.keycode == KEY_X):
+		var i := cards.find(get_viewport().gui_get_focus_owner())
+		if i >= 0 and Game.has_slot(i):
+			_ask_delete(i)
