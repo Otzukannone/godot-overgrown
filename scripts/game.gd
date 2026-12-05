@@ -3,22 +3,38 @@ extends Node
 const SLOT_COUNT := 3
 const PAN_EXTRA := 200.0   # extra sky above the map that the camera can look up at
 # No field may be bigger than this, whatever a level asks for.
-const MAX_COLS := 20   # plots across (left to right)
-const MAX_ROWS := 8    # plots deep (top to bottom)
+const MAX_COLS := 18   # plots across (left to right)
+const MAX_ROWS := 6    # plots deep (top to bottom)
 const START_MONEY := 30
 const OPTIONS_PATH := "user://options.json"
 
 # "theme" picks colors and the animated backdrop (see THEMES).
-# "weather" is clear, dry, rain or storm. "grow" = seconds a tomato needs at normal speed.
+# "weather" is how the level starts; "weather_plan" changes it as the match goes on:
+# [[seconds_played, "weather"], ...]. Weathers: sunny, clear, cloudy, light_rain, rain,
+# storm, dry, snow. "grow" = seconds a tomato needs at normal speed.
+# Field shape: "cols" x "rows" (never bigger than MAX_COLS x MAX_ROWS).
+#   "scatter": 0.25 + "seed": 7  -> that share of the cells is left empty, at random
+#   "layout": ["##..##", ".####."] -> draw the field yourself: # = plot, . = empty
 const LEVELS := [
-	{"name": "Overgrown Lands", "theme": "green", "weather": "clear",
+	{"name": "Overgrown Lands", "theme": "green", "weather": "sunny",
+		"weather_plan": [[0, "sunny"], [22, "cloudy"], [34, "sunny"]],
 		"time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3},
-	{"name": "Island", "theme": "island", "weather": "rain",
-		"time": 60.0, "target": 100, "grow": 10.0, "cols": 4, "rows": 6},
+	{"name": "Island", "theme": "island", "weather": "cloudy",
+		"weather_plan": [[0, "cloudy"], [15, "light_rain"], [35, "rain"]],
+		"time": 60.0, "target": 100, "grow": 10.0, "cols": 6, "rows": 4,
+		"scatter": 0.15, "seed": 3},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
-		"time": 60.0, "target": 140, "grow": 12.0, "cols": 6, "rows": 8},
+		"weather_plan": [[0, "sunny"], [12, "dry"]],
+		"time": 60.0, "target": 140, "grow": 12.0, "cols": 10, "rows": 5,
+		"scatter": 0.2, "seed": 7},
+	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
+		"weather_plan": [[0, "cloudy"], [10, "snow"]],
+		"time": 70.0, "target": 160, "grow": 13.0, "cols": 14, "rows": 6,
+		"scatter": 0.25, "seed": 11},
 	{"name": "Battleground", "theme": "battle", "weather": "storm",
-		"time": 75.0, "target": 180, "grow": 14.0, "cols": 20, "rows": 8},
+		"weather_plan": [[0, "cloudy"], [25, "storm"]],
+		"time": 75.0, "target": 200, "grow": 14.0, "cols": 18, "rows": 6,
+		"scatter": 0.3, "seed": 5},
 ]
 
 # ground = grass/sand color, rim = path around each plot, soil = the plow,
@@ -30,6 +46,8 @@ const THEMES := {
 		"sky": Color("49b4ff"), "tint": Color(0, 0, 0, 0)},
 	"desert": {"ground": Color("e0a95a"), "rim": Color("d2a05a"), "soil": Color("8a4a22"),
 		"sky": Color("f0b868"), "tint": Color(1.0, 0.7, 0.3, 0.06)},
+	"winter": {"ground": Color("e6eff7"), "rim": Color("9db4c8"), "soil": Color("4a3a33"),
+		"sky": Color("8fb8e0"), "tint": Color(0.7, 0.85, 1.0, 0.06)},
 	"battle": {"ground": Color("3d4a2a"), "rim": Color("6b3a1a"), "soil": Color("2a140c"),
 		"sky": Color("2b0d0a"), "tint": Color(0.25, 0.05, 0.0, 0.2)},
 }
@@ -62,7 +80,15 @@ const DIALOGUE := {
 		],
 		"win": ["Rain and a full bin. Beautiful!", "Thank you. You made the desert bloom."],
 		"fail": ["The sun won this round...", "Try again, and maybe buy some rain."]},
-	3: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
+	3: {"name": "Snow Keeper", "shirt": Color("2563a8"), "bearded": true,
+		"intro": [
+			"Welcome to Frostbite Valley. Everything grows slowly in the cold.",
+			"The grocer sells a Heater Fire. It melts the cold away for a short while.",
+			"Plant while the fire burns, and keep your boots moving!",
+		],
+		"win": ["The valley is green under the snow!", "Thank you. Warm soup is on me."],
+		"fail": ["The frost won this time...", "Light the heater earlier, and try again."]},
+	4: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
 		"intro": [
 			"The front line has passed, but the town still needs food.",
 			"Storms and mud will slow you down, and the sky will not stay quiet.",
@@ -81,7 +107,17 @@ const CROPS := {
 	"melon": {"name": "Melon", "grow": 2.5, "value": 70, "color": Color(0.09, 0.64, 0.29),
 		"art_size": Vector2(40, 30)},
 }
-const WEATHER_GROW := {"rain": 1.3, "storm": 1.2, "dry": 0.6, "clear": 1.0}
+# how fast crops grow in each weather, and the colour wash over the screen
+const WEATHER_GROW := {
+	"sunny": 1.15, "clear": 1.0, "cloudy": 0.9, "light_rain": 1.15,
+	"rain": 1.3, "storm": 1.2, "dry": 0.6, "snow": 0.5,
+}
+const WEATHER_TINT := {
+	"sunny": Color(1.0, 0.95, 0.7, 0.06), "cloudy": Color(0.5, 0.55, 0.62, 0.18),
+	"light_rain": Color(0.3, 0.4, 0.6, 0.12), "rain": Color(0.15, 0.25, 0.5, 0.22),
+	"storm": Color(0.1, 0.15, 0.3, 0.30), "dry": Color(1.0, 0.8, 0.3, 0.10),
+	"snow": Color(0.8, 0.9, 1.0, 0.14),
+}
 
 # Merchant: permanent upgrades (kind "level" = one-shot boost for the next level only)
 const SHOP := [
@@ -99,6 +135,7 @@ const SHOP := [
 # Grocer: bought during a level, lasts for that level only
 const GROCER := [
 	{"id": "pawang", "name": "Call the Pawang (40% rain)", "price": 25},
+	{"id": "heater", "name": "Heater Fire (no cold, 20s)", "price": 55},
 	{"id": "air", "name": "Air Support: Cloud Seeding (rain)", "price": 70},
 	{"id": "shoes", "name": "Sprint Tonic (+15% speed)", "price": 40, "once": true},
 	{"id": "fert", "name": "Miracle Mix (+25% growth)", "price": 50, "once": true},
@@ -276,3 +313,12 @@ func take_boosts() -> Dictionary:
 		seed_id = "tomato"
 	save_game()
 	return taken
+
+# "sunny > cloudy > sunny": what the level select shows for a level
+func forecast(data: Dictionary) -> String:
+	var names: Array[String] = []
+	for step in data.get("weather_plan", [[0, data.get("weather", "clear")]]):
+		var n := str(step[1]).replace("_", " ").to_upper()
+		if names.is_empty() or names[-1] != n:
+			names.append(n)
+	return " > ".join(names)

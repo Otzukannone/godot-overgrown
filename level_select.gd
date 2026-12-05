@@ -46,7 +46,7 @@ func _ready():
 	UI.place(info_title, 240, 600, 800, 50)
 	add_child(info_title)
 	info_sub = UI.label("", 24, Color("fef9c3"), 5)
-	UI.place(info_sub, 240, 650, 800, 36)
+	UI.place(info_sub, 100, 650, 1080, 36)
 	add_child(info_sub)
 
 	var menu_btn := UI.wood_button("MENU", 26)
@@ -76,9 +76,9 @@ func _process(delta):
 
 # Level circles zig-zag along the dotted path, four per row.
 func _pos(i: int) -> Vector2:
-	var col := i % 4
-	var row := floori(i / 4.0)
-	return Vector2(210.0 + col * 290.0, 380.0 + row * 210.0 + (-50.0 if col % 2 == 1 else 50.0))
+	var col := i % 5
+	var row := floori(i / 5.0)
+	return Vector2(170.0 + col * 235.0, 380.0 + row * 210.0 + (-50.0 if col % 2 == 1 else 50.0))
 
 func _make_level_button(i: int):
 	var p := _pos(i)
@@ -120,9 +120,8 @@ func _select(i: int):
 		buttons[k].create_tween().tween_property(buttons[k], "scale", target, 0.08)
 	var d: Dictionary = Game.LEVELS[i]
 	info_title.text = "Level %d: %s" % [i + 1, d.get("name", "")]
-	info_sub.text = "Target %d coins   |   %ds   |   %s   |   %d x %d plots" % [
-		d.target, int(d.time), str(d.get("weather", "clear")).to_upper(),
-		int(d.get("cols", 3)), int(d.get("rows", 3))]
+	info_sub.text = "Target %d coins  |  %ds  |  %s  |  %d x %d plots" % [
+		d.target, int(d.time), Game.forecast(d), int(d.get("cols", 3)), int(d.get("rows", 3))]
 
 func _pick(i: int):
 	if not Game.unlocked(i):

@@ -7,6 +7,7 @@ const UI := preload("res://scripts/ui_kit.gd")
 
 var level: Node
 var rows: Array[Button] = []
+var indices: Array = []    # which GROCER entries this level sells
 var coins_label: Label
 var msg_label: Label
 var close_btn: Button
@@ -33,8 +34,10 @@ func _ready():
 	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UI.place(coins_label, 640, 52, 310, 44)
 	add_child(coins_label)
-	for i in Game.GROCER.size():
-		var b := UI.shop_row(str(Game.GROCER[i].name), "", Rect2(320, 118 + i * 68, 640, 58))
+	indices = level.grocer_indices()
+	for i in indices.size():
+		var b := UI.shop_row(str(Game.GROCER[indices[i]].name), "",
+			Rect2(320, 118 + i * 68, 640, 58))
 		b.pressed.connect(_buy.bind(i))
 		add_child(b)
 		rows.append(b)
@@ -67,13 +70,13 @@ func close():
 	closed.emit()
 
 func _buy(i: int):
-	msg_label.text = level.buy_grocer(i)
+	msg_label.text = level.buy_grocer(indices[i])
 	_refresh()
 
 func _refresh():
 	coins_label.text = "Coins: %d" % level.wallet()
 	for i in rows.size():
-		var status: String = level.grocer_status(i)
+		var status: String = level.grocer_status(indices[i])
 		rows[i].get_node("Price").text = status
 		rows[i].modulate.a = 0.6 if status == "ACTIVE" else 1.0
 

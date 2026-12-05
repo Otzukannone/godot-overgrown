@@ -6,7 +6,7 @@ extends Control
 const BASE_H := 190.0   # the scenery below is drawn for a 190px-tall band
 const SKY_TOP := {
 	"green": Color("3d9bff"), "island": Color("49b4ff"),
-	"desert": Color("f0b868"), "battle": Color("2b0d0a"),
+	"desert": Color("f0b868"), "battle": Color("2b0d0a"), "winter": Color("8fb8e0"),
 }
 
 var theme_id := "green"
@@ -201,3 +201,40 @@ func _front_battle():
 			draw_circle(fc + Vector2(0, 2), 4.0, Color(1, 0.9, 0.4))
 		x += 110.0
 		i += 1
+
+# ---------- frostbite valley ----------
+func _back_winter():
+	_grad(0, BASE_H, Color("8fb8e0"), Color("eaf4fb"))
+	for i in 5:
+		_cloud(Vector2(_drift(i, 5.0 + i, 300.0), 30.0 + (i * 41) % 70), 0.9,
+			Color(0.93, 0.95, 0.98, 0.9))
+	_ridge(110, 24, 0.0045, 0.4, Color("b9cde0"), BASE_H)
+	_ridge(135, 16, 0.006, 2.2, Color("d6e4f0"), BASE_H)
+	_ridge(160, 10, 0.008, 4.0, Color("eef5fa"), BASE_H)
+
+func _front_winter():
+	draw_rect(Rect2(0, 176, size.x, 20), Color("f4f9fc"))
+	var i := 0
+	var x := 50.0
+	while x < size.x + 60.0:
+		var h := 90.0 + (i * 37) % 40
+		draw_rect(Rect2(x - 5, 162, 10, 18), Color("5a3a22"))
+		for k in 3:
+			var w := 52.0 - k * 12.0
+			var y := 162.0 - k * (h / 3.2)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(x - w, y), Vector2(x + w, y), Vector2(x, y - h / 2.4)]), Color("1f5a3a"))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(x - w * 0.55, y - h / 5.0), Vector2(x + w * 0.55, y - h / 5.0),
+				Vector2(x, y - h / 2.4)]), Color("f4f9fc"))
+		x += 150.0 + (i * 53) % 80
+		i += 1
+	# a far cabin with smoke
+	var cx := size.x * 0.62
+	draw_rect(Rect2(cx - 30, 150, 60, 30), Color("6b4a2e"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(cx - 38, 150), Vector2(cx + 38, 150), Vector2(cx, 126)]), Color("f4f9fc"))
+	for k in 6:
+		var age := fposmod(t * 0.3 + k * 0.17, 1.0)
+		draw_circle(Vector2(cx + 14 + age * 20.0, 130 - age * 60.0), 5.0 + age * 12.0,
+			Color(0.85, 0.88, 0.92, (1.0 - age) * 0.6))

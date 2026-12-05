@@ -14,6 +14,7 @@ const WEATHER_FX := preload("res://scripts/weather_fx.gd")
 const DIALOGUE_UI := preload("res://scripts/dialogue.gd")
 const HUD_KIT := preload("res://scripts/hud.gd")
 const END_MENU := preload("res://scripts/end_menu.gd")
+const FENCE_FX := preload("res://scripts/fence_fx.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -28,6 +29,9 @@ var world := Rect2()
 
 var base_weather := "clear"
 var rain_timer := 0.0
+var heat_timer := 0.0        # the grocer's heater cancels the cold in the snow
+var played := 0.0            # seconds of match played, drives the weather plan
+var plan: Array = []
 var lb := {}                  # grocer items bought during this level
 var ab := {}                  # one-shot boosts from the merchant
 var shopping := false         # true while the grocer list is open
@@ -48,6 +52,7 @@ var talk_kind := ""
 var dialogue: Control
 var end_menu: Control
 var cam
+var cells := {}               # which grid cells hold a plot: Vector2i -> true
 var end_kind := "win"
 var end_result := {}
 
@@ -55,14 +60,26 @@ func _ready():
 	var data = Game.LEVELS[Game.current_level]
 	time_limit = data.time
 	target_coins = data.target
-	cols = clampi(int(data.get("cols", cols)), 1, Game.MAX_COLS)
-	rows = clampi(int(data.get("rows", rows)), 1, Game.MAX_ROWS)
+	var layout: Array = data.get("layout", [])
+	if layout.is_empty():
+		cols = int(data.get("cols", cols))
+		rows = int(data.get("rows", rows))
+	else:
+		rows = layout.size()
+		cols = 1
+		for line in layout:
+			cols = maxi(cols, str(line).length())
+	cols = clampi(cols, 1, Game.MAX_COLS)
+	rows = clampi(rows, 1, Game.MAX_ROWS)
+	cells = _plot_cells(data, layout)
 	theme_id = str(data.get("theme", "green"))
 	theme = Game.THEMES[theme_id]
 	_build_world()  # must run before the plots are added
 	# Plots sit on a flat square grid; FieldPlane squashes and slants it.
 	for row in rows:
 		for col in cols:
+			if not cells.has(Vector2i(col, row)):
+				continue   # a gap in a scattered field
 			var plot = PLOT_SCENE.instantiate()
 			plot.grow_time = data.grow
 			plot.crop_parent = self
@@ -162,6 +179,10 @@ func _process(delta):
 		return
 	if rain_timer > 0.0:
 		rain_timer = maxf(0.0, rain_timer - delta)
+	if heat_timer > 0.0:
+		heat_timer = maxf(0.0, heat_timer - delta)
+	played += delta
+	_apply_plan()
 	var now := weather()
 	if now != last_weather:
 		last_weather = now
@@ -227,23 +248,21 @@ func _update_hud():
 	hud.set_bag(p.bag.size(), p.max_bag)
 	hud.set_seed(p.seed_id)
 	var w := weather()
-	var weather_text := w.to_upper()
-	if rain_timer > 0.0:
+	var weather_text := w.replace("_", " ").to_upper()
+	if rain_timer > 0.0 and w == "rain":
 		weather_text += "  %ds" % int(ceil(rain_timer))
+	if heat_timer > 0.0:
+		weather_text += "  HEAT %ds" % int(ceil(heat_timer))
 	hud.set_weather(weather_text)
-	if w == "storm":
-		tint.color = Color(0.1, 0.15, 0.3, 0.30)
-	elif w == "rain":
-		tint.color = Color(0.15, 0.25, 0.5, 0.22)
-	elif w == "dry":
-		tint.color = Color(1.0, 0.8, 0.3, 0.10)
-	else:
-		tint.color = Color(0, 0, 0, 0)
+	var goal: Color = Game.WEATHER_TINT.get(w, Color(0, 0, 0, 0))
+	tint.color = tint.color.lerp(goal, 0.08)   # fades between weathers
 	fx.mode = w
 
 # ---------- merchant upgrades, weather, grocer ----------
 func _setup_systems(data: Dictionary):
 	base_weather = str(data.get("weather", "clear"))
+	plan = data.get("weather_plan", [])
+	_apply_plan()
 	ab = Game.take_boosts()
 	if ab.get("time", false):
 		time_left += 10.0
@@ -262,6 +281,7 @@ func _setup_systems(data: Dictionary):
 	tint_layer.add_child(theme_tint)
 	theme_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tint = ColorRect.new()
+	tint.color = Color(0, 0, 0, 0)   # starts clear (a new ColorRect is white!)
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tint_layer.add_child(tint)
 	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -307,11 +327,17 @@ func _setup_systems(data: Dictionary):
 	_refresh_stats()
 
 func weather() -> String:
-	if base_weather == "storm":
-		return "storm"
-	if rain_timer > 0.0 or base_weather == "rain":
+	if base_weather == "storm" or base_weather == "snow":
+		return base_weather
+	if rain_timer > 0.0:
 		return "rain"
 	return base_weather
+
+# The level's forecast: the last step whose start time has passed is the weather now.
+func _apply_plan():
+	for step in plan:
+		if played >= float(step[0]):
+			base_weather = str(step[1])
 
 # Replaces the grey placeholder bands with the animated sky for this theme.
 func _build_backdrop():
@@ -327,11 +353,43 @@ func _build_backdrop():
 		v.position = Vector2(0, -Game.PAN_EXTRA)
 		v.size = Vector2(world.size.x, HORIZON + 10.0 + Game.PAN_EXTRA)
 		add_child(v)
+	# the fence along the back of the main plow
+	var fence = FENCE_FX.new()
+	fence.theme_id = theme_id
+	fence.z_index = -10
+	fence.position = Vector2(0, HORIZON - 70.0)
+	fence.size = Vector2(world.size.x, 80.0)
+	add_child(fence)
+
+# Which cells get a plot. "layout" wins; otherwise "scatter" removes a share at random.
+func _plot_cells(data: Dictionary, layout: Array) -> Dictionary:
+	var result := {}
+	if not layout.is_empty():
+		for r in layout.size():
+			var line := str(layout[r])
+			for c in line.length():
+				if line[c] == "#":
+					result[Vector2i(c, r)] = true
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(data.get("seed", 1))
+		var scatter := float(data.get("scatter", 0.0))
+		for r in rows:
+			for c in cols:
+				if rng.randf() >= scatter:
+					result[Vector2i(c, r)] = true
+	if result.is_empty():
+		result[Vector2i(0, 0)] = true
+	return result
 
 # How fast crops grow right now (upgrades x weather x grocer mix).
 func grow_mul() -> float:
 	var m := 1.0 + 0.06 * int(Game.upgrades.get("fert", 0))
-	m *= float(Game.WEATHER_GROW[weather()])
+	var w := weather()
+	var factor := float(Game.WEATHER_GROW.get(w, 1.0))
+	if w == "snow" and heat_timer > 0.0:
+		factor = 1.0   # the heater fire keeps the cold away
+	m *= factor
 	if lb.get("fert", false):
 		m *= 1.25
 	return m
@@ -344,6 +402,8 @@ func _refresh_stats():
 		m *= 1.15
 	if weather() == "storm":
 		m *= 0.8   # mud
+	elif weather() == "snow":
+		m *= 0.9   # snow drifts
 	$Player.speed_mul = m
 	$Player.max_bag = 4 + int(Game.upgrades.get("bag", 0)) + (2 if lb.get("bag", false) else 0)
 	_update_hud()
@@ -367,6 +427,22 @@ func _close_grocer():
 	shopping = false
 	$Player.frozen = false
 
+# Which GROCER entries this level sells: rain items normally, the heater in the snow.
+func grocer_indices() -> Array:
+	var snowy := base_weather == "snow"
+	for step in plan:
+		if str(step[1]) == "snow":
+			snowy = true
+	var list: Array = []
+	for i in Game.GROCER.size():
+		var id: String = Game.GROCER[i].id
+		if snowy and (id == "pawang" or id == "air"):
+			continue
+		if not snowy and id == "heater":
+			continue
+		list.append(i)
+	return list
+
 func grocer_status(i: int) -> String:
 	var item: Dictionary = Game.GROCER[i]
 	if item.get("once", false) and lb.get(item.id, false):
@@ -382,7 +458,13 @@ func buy_grocer(i: int) -> String:
 	if Game.money < int(item.price):
 		return "Not enough coins"
 	var msg := "Bought: " + str(item.name)
-	if id == "pawang" or id == "air":
+	if id == "heater":
+		if weather() != "snow":
+			return "It is not cold right now"
+		Game.money -= int(item.price)
+		heat_timer = 20.0
+		msg = "Heater lit! (20s)"
+	elif id == "pawang" or id == "air":
 		if weather() == "rain" or weather() == "storm":
 			return "It is already raining!"
 		Game.money -= int(item.price)
