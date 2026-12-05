@@ -1,6 +1,7 @@
 extends Node
 
 const SLOT_COUNT := 3
+const PAN_EXTRA := 200.0   # extra sky above the map that the camera can look up at
 # No field may be bigger than this, whatever a level asks for.
 const MAX_COLS := 20   # plots across (left to right)
 const MAX_ROWS := 8    # plots deep (top to bottom)

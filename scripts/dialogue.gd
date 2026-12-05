@@ -1,12 +1,12 @@
 extends Control
-# Visual-novel style dialogue box. Call play(speaker, lines, theme_id) and wait for `finished`.
+# Dialogue over the live game: the camera pans up to the sky (level.gd does that), and this
+# shows the speaker, a name tag and a text box. Call play() and wait for `finished`.
 # speaker: {"name": "Old Farmer", "shirt": Color, "bearded": true}   lines: Array of String
 
 signal finished
 
 const UI := preload("res://scripts/ui_kit.gd")
 const ICONS := preload("res://scripts/icons.gd")
-const VISTA_FX := preload("res://scripts/vista_fx.gd")
 const CHARS_PER_SEC := 48.0
 const INK := Color("2b1a14")
 const BLUE := Color("1fbcf0")
@@ -16,77 +16,55 @@ var lines: Array = []
 var index := 0
 var shown := 0.0
 var t := 0.0
+var holder: Control
 var name_label: Label
 var text_label: Label
 var portrait
 var bust
-var fx_back
-var fx_front
 var next_btn: Button
 
 func _ready():
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder = Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var dim := ColorRect.new()
-	dim.color = Color(0.45, 0.2, 0.1, 0.94)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	# dark outer frame, then the picture
-	var frame := Panel.new()
-	frame.add_theme_stylebox_override("panel", UI.box(INK, INK, 0, 46, false))
-	UI.place(frame, 68, 60, 1144, 610)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(frame)
-	var picture := Control.new()
-	picture.clip_contents = true
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(picture, 92, 84, 1096, 420)
-	add_child(picture)
-	fx_back = VISTA_FX.new()
-	fx_back.layer = "back"
-	UI.place(fx_back, 0, 0, 1096, 420)
-	picture.add_child(fx_back)
-	fx_front = VISTA_FX.new()
-	fx_front.layer = "front"
-	UI.place(fx_front, 0, 0, 1096, 420)
-	picture.add_child(fx_front)
+	# the speaker stands in the sky; the text box covers the bottom of the figure
 	bust = ICONS.new()
 	bust.kind = "farmer"
-	UI.place(bust, 560, 60, 400, 400)
-	picture.add_child(bust)
+	UI.place(bust, 600, 80, 440, 440)
+	holder.add_child(bust)
 
-	# the amber text box overlaps the bottom of the picture
 	var box := Panel.new()
-	box.add_theme_stylebox_override("panel", UI.box(AMBER, INK, 7, 40, false))
-	UI.place(box, 68, 480, 1144, 190)
+	box.add_theme_stylebox_override("panel", UI.box(AMBER, INK, 7, 40, true))
+	UI.place(box, 68, 500, 1144, 190)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(box)
+	holder.add_child(box)
 	text_label = UI.label("", 38, INK)
 	text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	text_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UI.place(text_label, 120, 545, 880, 110)
-	add_child(text_label)
+	UI.place(text_label, 120, 565, 880, 110)
+	holder.add_child(text_label)
 
 	var tag := Panel.new()
-	tag.add_theme_stylebox_override("panel", UI.box(BLUE, INK, 7, 40, false))
-	UI.place(tag, 80, 436, 330, 76)
+	tag.add_theme_stylebox_override("panel", UI.box(BLUE, INK, 7, 40, true))
+	UI.place(tag, 80, 456, 330, 76)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tag)
+	holder.add_child(tag)
 	name_label = UI.label("", 32, INK)
-	UI.place(name_label, 80, 436, 330, 76)
-	add_child(name_label)
+	UI.place(name_label, 80, 456, 330, 76)
+	holder.add_child(name_label)
 
 	var ring := Panel.new()
-	ring.add_theme_stylebox_override("panel", UI.box(BLUE, INK, 9, 80, false))
-	UI.place(ring, 1050, 420, 160, 160)
+	ring.add_theme_stylebox_override("panel", UI.box(BLUE, INK, 9, 80, true))
+	UI.place(ring, 1050, 440, 160, 160)
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.clip_contents = true
-	add_child(ring)
+	holder.add_child(ring)
 	portrait = ICONS.new()
 	portrait.kind = "farmer"
 	UI.place(portrait, 0, 12, 160, 160)
@@ -96,9 +74,9 @@ func _ready():
 	next_btn.focus_mode = Control.FOCUS_NONE
 	for k in ["normal", "hover", "pressed"]:
 		next_btn.add_theme_stylebox_override(k, UI.box(Color("f59e0b"), INK, 6, 32, false))
-	UI.place(next_btn, 1100, 594, 64, 64)
+	UI.place(next_btn, 1100, 614, 64, 64)
 	next_btn.pressed.connect(_advance)
-	add_child(next_btn)
+	holder.add_child(next_btn)
 	var arrow = ICONS.new()
 	arrow.kind = "play"
 	UI.place(arrow, 0, 0, 64, 64)
@@ -106,20 +84,23 @@ func _ready():
 
 	var hint := UI.label("Enter / E / click = next     Esc = skip", 18, Color("7a4a1a"))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	UI.place(hint, 120, 636, 600, 26)
-	add_child(hint)
+	UI.place(hint, 120, 654, 600, 26)
+	holder.add_child(hint)
 
-func play(speaker: Dictionary, new_lines: Array, theme_id: String):
+func play(speaker: Dictionary, new_lines: Array, _theme_id := ""):
 	lines = new_lines
 	index = 0
-	fx_back.theme_id = theme_id
-	fx_front.theme_id = theme_id
 	for who in [bust, portrait]:
 		who.accent = speaker.get("shirt", Color("d97706"))
 		who.bearded = bool(speaker.get("bearded", true))
 		who.queue_redraw()
 	name_label.text = str(speaker.get("name", ""))
 	visible = true
+	holder.modulate.a = 0.0
+	holder.position.y = 40.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(holder, "modulate:a", 1.0, 0.25)
+	tw.tween_property(holder, "position:y", 0.0, 0.25)
 	_show_line()
 
 func _show_line():

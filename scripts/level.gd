@@ -12,6 +12,8 @@ const GROCER_UI := preload("res://scripts/grocer_ui.gd")
 const VISTA_FX := preload("res://scripts/vista_fx.gd")
 const WEATHER_FX := preload("res://scripts/weather_fx.gd")
 const DIALOGUE_UI := preload("res://scripts/dialogue.gd")
+const HUD_KIT := preload("res://scripts/hud.gd")
+const END_MENU := preload("res://scripts/end_menu.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -30,8 +32,7 @@ var lb := {}                  # grocer items bought during this level
 var ab := {}                  # one-shot boosts from the merchant
 var shopping := false         # true while the grocer list is open
 var grocer_ui: Control
-var bag_label: Label
-var weather_label: Label
+var hud
 var toast_label: Label
 var toast_time := 0.0
 var tint: ColorRect
@@ -45,6 +46,10 @@ var last_weather := ""
 var talking := false          # true while a dialogue is open
 var talk_kind := ""
 var dialogue: Control
+var end_menu: Control
+var cam
+var end_kind := "win"
+var end_result := {}
 
 func _ready():
 	var data = Game.LEVELS[Game.current_level]
@@ -140,7 +145,7 @@ func _add_soil():
 	print("soil added: ", cols, "x", rows)
 
 func _add_camera():
-	var cam := Camera2D.new()
+	cam = Camera2D.new()
 	cam.set_script(CAMERA_SCRIPT)
 	add_child(cam)
 	cam.setup($Player, world)
@@ -180,19 +185,29 @@ func _finish():
 	running = false
 	$Player.set_physics_process(false)
 	$Player.set_process_unhandled_input(false)
-	if coins >= target_coins:
-		$HUD/MessageLabel.text = "LEVEL CLEARED!  R = replay   Enter = levels"
-	else:
-		$HUD/MessageLabel.text = "TIME'S UP!  R = retry   Enter = levels"
-	$HUD/MessageLabel.visible = false   # shown after the thank-you dialogue
+	$HUD/MessageLabel.visible = false
 
-	var earned = Game.stars_for(coins, target_coins)
-	var key = str(Game.current_level)
-	Game.stars[key] = max(earned, int(Game.stars.get(key, 0)))
+	var cleared := coins >= target_coins
+	var earned := Game.stars_for(coins, target_coins)
+	var key := str(Game.current_level)
+	var before := int(Game.stars.get(key, 0))
+	Game.stars[key] = max(earned, before)
 	# cleared: keep every coin; missed: a third of them as consolation
-	Game.money += coins if coins >= target_coins else int(coins / 3.0)
+	var banked := coins if cleared else int(coins / 3.0)
+	Game.money += banked
 	Game.save_game()
-	_start_talk("win" if coins >= target_coins else "fail")
+
+	end_kind = "win" if cleared else "fail"
+	end_result = {
+		"cleared": cleared, "stars": earned, "coins": coins, "target": target_coins,
+		"banked": banked, "has_next": Game.current_level < Game.LEVELS.size() - 1,
+		"has_dialogue": false,
+	}
+	# the end dialogue plays by itself only the first time you clear a level
+	if cleared and before == 0:
+		_start_talk(end_kind)
+	else:
+		_show_end_menu()
 
 func _unhandled_input(event):
 	if event.is_action_pressed("ui_cancel") and not shopping and not talking:
@@ -200,22 +215,22 @@ func _unhandled_input(event):
 	elif not running and event.is_action_pressed("restart"):
 		Game.skip_intro_once = true
 		get_tree().reload_current_scene()
-	elif not running and event is InputEventKey and event.pressed \
-			and event.keycode == KEY_ENTER:
-		get_tree().change_scene_to_file("res://scenes/level_select.tscn")
 
 func _update_hud():
 	$HUD/CoinLabel.text = "Coins: %d / %d" % [coins, target_coins]
 	$HUD/TimeLabel.text = "Time: %d" % int(ceil(time_left))
-	if bag_label == null:
+	if hud == null:
 		return
 	var p = $Player
-	bag_label.text = "Bag %d/%d    Seed: %s  [1 2 3]" % [
-		p.bag.size(), p.max_bag, Game.CROPS[p.seed_id].name]
+	hud.set_time(time_left)
+	hud.set_coins(coins, target_coins)
+	hud.set_bag(p.bag.size(), p.max_bag)
+	hud.set_seed(p.seed_id)
 	var w := weather()
-	weather_label.text = "Weather: " + w.to_upper()
+	var weather_text := w.to_upper()
 	if rain_timer > 0.0:
-		weather_label.text += "  %ds" % int(ceil(rain_timer))
+		weather_text += "  %ds" % int(ceil(rain_timer))
+	hud.set_weather(weather_text)
 	if w == "storm":
 		tint.color = Color(0.1, 0.15, 0.3, 0.30)
 	elif w == "rain":
@@ -265,19 +280,21 @@ func _setup_systems(data: Dictionary):
 	dialogue = DIALOGUE_UI.new()
 	dialogue.finished.connect(_on_dialogue_finished)
 	talk_layer.add_child(dialogue)
+	end_menu = END_MENU.new()
+	end_menu.retry.connect(_on_retry)
+	end_menu.next_level.connect(_on_next_level)
+	end_menu.select_level.connect(_on_select_level)
+	end_menu.play_dialogue.connect(_on_replay_dialogue)
+	talk_layer.add_child(end_menu)
 	if Game.skip_intro_once:
 		Game.skip_intro_once = false
 	else:
 		_start_talk.call_deferred("intro")
 
-	bag_label = UI.label("", 26, Color.WHITE, 6)
-	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	UI.place(bag_label, 16, 64, 640, 36)
-	$HUD.add_child(bag_label)
-	weather_label = UI.label("", 26, Color.WHITE, 6)
-	weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(weather_label, 880, 64, 380, 36)
-	$HUD.add_child(weather_label)
+	$HUD/CoinLabel.visible = false
+	$HUD/TimeLabel.visible = false
+	hud = HUD_KIT.new()
+	$HUD.add_child(hud)
 	toast_label = UI.label("", 32, Color.WHITE, 8)
 	UI.place(toast_label, 240, 560, 800, 50)
 	toast_label.modulate.a = 0.0
@@ -299,14 +316,16 @@ func weather() -> String:
 # Replaces the grey placeholder bands with the animated sky for this theme.
 func _build_backdrop():
 	$Vista.color = theme.sky
-	$Vista.size.y = HORIZON
+	$Vista.position.y = -Game.PAN_EXTRA
+	$Vista.size.y = HORIZON + Game.PAN_EXTRA
 	$DistantBG.visible = false
 	for k in ["back", "front"]:
 		var v = VISTA_FX.new()
 		v.theme_id = theme_id
 		v.layer = k
 		v.z_index = -29 if k == "back" else -19
-		v.size = Vector2(world.size.x, HORIZON + 10.0)
+		v.position = Vector2(0, -Game.PAN_EXTRA)
+		v.size = Vector2(world.size.x, HORIZON + 10.0 + Game.PAN_EXTRA)
 		add_child(v)
 
 # How fast crops grow right now (upgrades x weather x grocer mix).
@@ -408,22 +427,54 @@ func _make_sign(text: String, spot: Vector2):
 	add_child(sign_label)
 
 
-# ---------- dialogue ----------
-# kind is "intro", "win" or "fail"; the match is paused while people talk.
+# ---------- dialogue and end menu ----------
+# kind is "intro", "win" or "fail". The camera looks up at the sky while people talk.
 func _start_talk(kind: String):
 	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
 	var lines: Array = d.get(kind, [])
 	talk_kind = kind
 	if lines.is_empty():
-		_on_dialogue_finished()
+		_after_talk()
 		return
 	talking = true
 	$Player.frozen = true
+	if kind == "intro":
+		await get_tree().create_timer(0.5).timeout   # a moment of the normal view first
+	$HUD.visible = false
+	cam.look_up(true)
+	await get_tree().create_timer(0.5).timeout
 	dialogue.play(d, lines, theme_id)
 
 func _on_dialogue_finished():
+	cam.look_up(false)
+	await get_tree().create_timer(0.7).timeout
 	talking = false
+	$HUD.visible = true
+	_after_talk()
+
+func _after_talk():
 	if talk_kind == "intro":
 		$Player.frozen = false
 	else:
-		$HUD/MessageLabel.visible = true
+		_show_end_menu()
+
+func _show_end_menu():
+	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
+	var lines: Array = d.get(end_kind, [])
+	end_result["has_dialogue"] = not lines.is_empty()
+	end_menu.open(end_result)
+
+func _on_replay_dialogue():
+	end_menu.close()
+	_start_talk(end_kind)
+
+func _on_retry():
+	Game.skip_intro_once = true
+	get_tree().reload_current_scene()
+
+func _on_next_level():
+	Game.current_level += 1
+	get_tree().reload_current_scene()
+
+func _on_select_level():
+	get_tree().change_scene_to_file("res://scenes/level_select.tscn")

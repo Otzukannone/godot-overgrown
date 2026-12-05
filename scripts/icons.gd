@@ -54,6 +54,29 @@ func _draw():
 	match kind:
 		"farmer":
 			_farmer(c)
+		"stopwatch":
+			draw_rect(Rect2(c.x - 6, c.y - 28, 12, 8), Color("b8860b"))
+			draw_circle(c + Vector2(0, 4), 25, Color("b8860b"))
+			draw_circle(c + Vector2(0, 4), 20, Color("d4a017"))
+			draw_circle(c + Vector2(0, 4), 16, Color("fff7e6"))
+			draw_line(c + Vector2(0, 4), c + Vector2(0, -8), Color("2b1a14"), 3.0)
+			draw_line(c + Vector2(0, 4), c + Vector2(8, 8), Color("2b1a14"), 3.0)
+			draw_circle(c + Vector2(0, 4), 3, Color("2b1a14"))
+		"coin":
+			draw_circle(c, 24, Color("a8700a"))
+			draw_circle(c, 21, Color("f5b82e"))
+			draw_arc(c, 15, 0, TAU, 24, Color("c88a10"), 3.0)
+			draw_arc(c, 17, PI * 1.1, PI * 1.5, 8, Color("fff3b0"), 3.0)
+		"seed":
+			var r := Rect2(c + Vector2(-17, -22), Vector2(34, 44))
+			draw_rect(r, Color("f3e6c4"))
+			draw_rect(Rect2(r.position, Vector2(34, 10)), accent.darkened(0.2))
+			draw_rect(r, Color("2b1a14"), false, 2.0)
+			draw_circle(c + Vector2(0, 8), 9, accent)
+			draw_arc(c + Vector2(0, 8), 9, 0, TAU, 16, accent.darkened(0.45), 2.0)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(c.x, c.y - 2), Vector2(c.x + 7, c.y - 8), Vector2(c.x + 1, c.y + 1)]),
+				Color("3f9b3a"))
 		"play":
 			var s := minf(size.x, size.y) / 40.0
 			draw_set_transform(c, 0.0, Vector2(s, s))
@@ -84,5 +107,6 @@ func _draw():
 			draw_arc(c + Vector2(0, -4), 11, PI, TAU, 16, Color("e5e7eb"), 5.0)
 			draw_rect(Rect2(c + Vector2(-15, -2), Vector2(30, 24)), Color("e5e7eb"))
 		"stars":
+			var u := size.y / 36.0
 			for k in 3:
-				_star(c + Vector2((k - 1) * 38.0, 0), 16.0, k < count)
+				_star(c + Vector2((k - 1) * 38.0 * u, 0), 16.0 * u, k < count)

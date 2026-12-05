@@ -1,0 +1,115 @@
+extends Control
+# Top-of-screen HUD in the wooden style of the reference: stopwatch + timer, coin + coins,
+# four seed slots on the right, a bag plaque on the left and the weather under the seeds.
+
+const UI := preload("res://scripts/ui_kit.gd")
+const ICONS := preload("res://scripts/icons.gd")
+const WOOD := Color("3b2616")
+const EDGE := Color("1f130b")
+const CREAM := Color("fff7c2")
+const SEEDS := ["tomato", "corn", "melon"]
+
+var time_label: Label
+var coin_label: Label
+var bag_label: Label
+var weather_label: Label
+var slots: Array[Panel] = []
+var packets: Array = []
+var locks: Array = []
+var selected := "tomato"
+
+func _ready():
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# timer
+	_plaque(466, 16, 178, 48)
+	time_label = UI.label("0:00", 32, Color.WHITE, 5, EDGE)
+	UI.place(time_label, 504, 16, 140, 48)
+	add_child(time_label)
+	_icon("stopwatch", 421, 6, 64, 64)
+	# coins
+	_plaque(704, 16, 170, 48)
+	coin_label = UI.label("0", 30, Color("fde68a"), 5, EDGE)
+	UI.place(coin_label, 748, 16, 126, 48)
+	add_child(coin_label)
+	_icon("coin", 664, 8, 56, 56)
+	# bag
+	_plaque(16, 14, 210, 48)
+	bag_label = UI.label("Bag 0/4", 28, Color.WHITE, 5, EDGE)
+	UI.place(bag_label, 16, 14, 210, 48)
+	add_child(bag_label)
+	# seed slots
+	for i in 4:
+		var slot := Panel.new()
+		UI.place(slot, 1000 + i * 68, 10, 60, 60)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(slot)
+		slots.append(slot)
+		if i < SEEDS.size():
+			var packet = ICONS.new()
+			packet.kind = "seed"
+			packet.accent = Game.CROPS[SEEDS[i]].color
+			UI.place(packet, 0, 0, 60, 60)
+			slot.add_child(packet)
+			packets.append(packet)
+			var key := UI.label(str(i + 1), 16, CREAM, 4, EDGE)
+			UI.place(key, 4, 2, 16, 18)
+			slot.add_child(key)
+			var lock = ICONS.new()
+			lock.kind = "lock"
+			UI.place(lock, 0, 6, 60, 60)
+			slot.add_child(lock)
+			locks.append(lock)
+	# weather
+	_plaque(1000, 76, 264, 36)
+	weather_label = UI.label("", 22, Color.WHITE, 4, EDGE)
+	UI.place(weather_label, 1000, 76, 264, 36)
+	add_child(weather_label)
+	_paint_slots()
+
+func _plaque(x: float, y: float, w: float, h: float):
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", UI.box(WOOD, EDGE, 5, 10))
+	UI.place(p, x, y, w, h)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(p)
+
+func _icon(kind: String, x: float, y: float, w: float, h: float):
+	var ic = ICONS.new()
+	ic.kind = kind
+	UI.place(ic, x, y, w, h)
+	add_child(ic)
+
+func _paint_slots():
+	for i in slots.size():
+		var on: bool = i < SEEDS.size() and SEEDS[i] == selected
+		var edge := CREAM if on else EDGE
+		var fill := Color("5a3d22") if on else WOOD
+		slots[i].add_theme_stylebox_override("panel", UI.box(fill, edge, 5, 8, on))
+	for i in packets.size():
+		var id: String = SEEDS[i]
+		var open: bool = id == "tomato" or int(Game.upgrades.get(id, 0)) > 0
+		packets[i].modulate.a = 1.0 if open else 0.3
+		locks[i].visible = not open
+
+# ---------- called by level.gd ----------
+func set_time(seconds: float):
+	var s := int(ceil(maxf(0.0, seconds)))
+	time_label.text = "%d:%02d" % [s / 60, s % 60]
+	time_label.add_theme_color_override("font_color",
+		Color("ff6b5a") if s <= 10 else Color.WHITE)
+
+func set_coins(coins: int, target: int):
+	coin_label.text = "%d / %d" % [coins, target]
+
+func set_bag(count: int, capacity: int):
+	bag_label.text = "Bag %d/%d" % [count, capacity]
+
+func set_weather(text: String):
+	weather_label.text = text
+
+func set_seed(id: String):
+	if id != selected:
+		selected = id
+		_paint_slots()
