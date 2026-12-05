@@ -33,6 +33,44 @@ const THEMES := {
 		"sky": Color("2b0d0a"), "tint": Color(0.25, 0.05, 0.0, 0.2)},
 }
 
+# Talking before ("intro") and after ("win" / "fail") each level, keyed by level number.
+const DIALOGUE := {
+	0: {"name": "Old Farmer", "shirt": Color("d97706"), "bearded": true,
+		"intro": [
+			"The valley used to feed the whole town.",
+			"Now the fields are overgrown and the grocers are empty.",
+			"Press Space to plant, E to harvest, then carry the crops to the gray drop-off pad.",
+			"Hit the coin target before time runs out. You gotta help me get the crops running again!",
+		],
+		"win": ["You did it! The first crops are back.",
+			"Thank you, friend. The town will not forget this."],
+		"fail": ["Not enough this time...", "Don't give up. Plant faster and try again!"]},
+	1: {"name": "Island Fisher", "shirt": Color("0e9aa7"), "bearded": true,
+		"intro": [
+			"Welcome to the island! It rains here almost every day.",
+			"Crops grow fast in the wet, and the market is hungry.",
+			"Visit the merchant for a bigger bag and better seeds.",
+		],
+		"win": ["What a harvest! The whole island is cheering.", "Thank you, farmer!"],
+		"fail": ["The tide took your time away...", "The market will wait. Try again!"]},
+	2: {"name": "Desert Trader", "shirt": Color("b45309"), "bearded": false,
+		"intro": [
+			"Not a cloud in sight. Crops grow slowly out here.",
+			"The grocer sells rain: call the Pawang, or buy cloud seeding if you can spare the coins.",
+			"Stand on the teal pad and press E to shop.",
+		],
+		"win": ["Rain and a full bin. Beautiful!", "Thank you. You made the desert bloom."],
+		"fail": ["The sun won this round...", "Try again, and maybe buy some rain."]},
+	3: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
+		"intro": [
+			"The front line has passed, but the town still needs food.",
+			"Storms and mud will slow you down, and the sky will not stay quiet.",
+			"Keep your head down and keep planting. This is the last stand of the harvest!",
+		],
+		"win": ["You kept the town fed under fire.", "Thank you. You are a hero of the harvest."],
+		"fail": ["We lost ground today...", "Regroup, soldier. We try again."]},
+}
+
 # grow = how many times longer than a tomato; value = coins when delivered
 const CROPS := {
 	"tomato": {"name": "Tomato", "grow": 1.0, "value": 10, "color": Color(0.9, 0.15, 0.15),
@@ -68,6 +106,7 @@ const GROCER := [
 ]
 
 var current_level := 0
+var skip_intro_once := false   # set when a level is restarted with R
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0
 var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars

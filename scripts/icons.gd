@@ -4,6 +4,8 @@ extends Control
 
 var kind := ""
 var count := 0
+var accent := Color("d97706")   # shirt colour of the farmer
+var bearded := true
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -29,9 +31,34 @@ func _star(c: Vector2, r: float, filled: bool):
 		pts.append(c + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * rad)
 	draw_colored_polygon(pts, Color("facc15") if filled else Color("4b5563"))
 
+func _farmer(c: Vector2):
+	var s := minf(size.x, size.y) / 100.0
+	draw_set_transform(c, 0.0, Vector2(s, s))
+	draw_rect(Rect2(-30, 12, 60, 80), accent)
+	draw_rect(Rect2(-20, 28, 40, 70), Color("3d5a8a"))
+	draw_line(Vector2(-14, 12), Vector2(-14, 32), Color("3d5a8a"), 5.0)
+	draw_line(Vector2(14, 12), Vector2(14, 32), Color("3d5a8a"), 5.0)
+	draw_circle(Vector2(0, -8), 19, Color("e8b88a"))
+	if bearded:
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-17, -2), Vector2(17, -2), Vector2(12, 22), Vector2(0, 32),
+			Vector2(-12, 22)]), Color("ececec"))
+	draw_circle(Vector2(-7, -10), 2.2, Color("2b1a14"))
+	draw_circle(Vector2(7, -10), 2.2, Color("2b1a14"))
+	draw_colored_polygon(_ellipse(Vector2(0, -22), 32.0, 7.0, 0.0), Color("d4a017"))
+	draw_rect(Rect2(-16, -44, 32, 24), Color("e0b030"))
+	draw_rect(Rect2(-16, -26, 32, 5), Color("8a5a1a"))
+
 func _draw():
 	var c := size / 2.0
 	match kind:
+		"farmer":
+			_farmer(c)
+		"play":
+			var s := minf(size.x, size.y) / 40.0
+			draw_set_transform(c, 0.0, Vector2(s, s))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-6, -11), Vector2(-6, 11), Vector2(11, 0)]), Color("2b1a14"))
 		"sprout":
 			draw_line(c + Vector2(0, 22), c + Vector2(0, -4), Color("2f7d2f"), 5.0)
 			_leaf(c + Vector2(-14, -6), -0.5)

@@ -11,6 +11,7 @@ const UI := preload("res://scripts/ui_kit.gd")
 const GROCER_UI := preload("res://scripts/grocer_ui.gd")
 const VISTA_FX := preload("res://scripts/vista_fx.gd")
 const WEATHER_FX := preload("res://scripts/weather_fx.gd")
+const DIALOGUE_UI := preload("res://scripts/dialogue.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -41,6 +42,9 @@ var flash_rect: ColorRect
 var flash := 0.0
 var bolt_timer := 8.0
 var last_weather := ""
+var talking := false          # true while a dialogue is open
+var talk_kind := ""
+var dialogue: Control
 
 func _ready():
 	var data = Game.LEVELS[Game.current_level]
@@ -149,7 +153,7 @@ func _process(delta):
 	if toast_time > 0.0:
 		toast_time -= delta
 		toast_label.modulate.a = clampf(toast_time / 0.5, 0.0, 1.0)
-	if not running or shopping:
+	if not running or shopping or talking:
 		return
 	if rain_timer > 0.0:
 		rain_timer = maxf(0.0, rain_timer - delta)
@@ -180,7 +184,7 @@ func _finish():
 		$HUD/MessageLabel.text = "LEVEL CLEARED!  R = replay   Enter = levels"
 	else:
 		$HUD/MessageLabel.text = "TIME'S UP!  R = retry   Enter = levels"
-	$HUD/MessageLabel.visible = true
+	$HUD/MessageLabel.visible = false   # shown after the thank-you dialogue
 
 	var earned = Game.stars_for(coins, target_coins)
 	var key = str(Game.current_level)
@@ -188,11 +192,13 @@ func _finish():
 	# cleared: keep every coin; missed: a third of them as consolation
 	Game.money += coins if coins >= target_coins else int(coins / 3.0)
 	Game.save_game()
+	_start_talk("win" if coins >= target_coins else "fail")
 
 func _unhandled_input(event):
-	if event.is_action_pressed("ui_cancel") and not shopping:
+	if event.is_action_pressed("ui_cancel") and not shopping and not talking:
 		get_tree().change_scene_to_file("res://scenes/level_select.tscn")
 	elif not running and event.is_action_pressed("restart"):
+		Game.skip_intro_once = true
 		get_tree().reload_current_scene()
 	elif not running and event is InputEventKey and event.pressed \
 			and event.keycode == KEY_ENTER:
@@ -253,6 +259,16 @@ func _setup_systems(data: Dictionary):
 	tint_layer.add_child(flash_rect)
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_backdrop()
+	var talk_layer := CanvasLayer.new()
+	talk_layer.layer = 10
+	add_child(talk_layer)
+	dialogue = DIALOGUE_UI.new()
+	dialogue.finished.connect(_on_dialogue_finished)
+	talk_layer.add_child(dialogue)
+	if Game.skip_intro_once:
+		Game.skip_intro_once = false
+	else:
+		_start_talk.call_deferred("intro")
 
 	bag_label = UI.label("", 26, Color.WHITE, 6)
 	bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -322,7 +338,7 @@ func wallet() -> int:
 	return Game.money
 
 func _open_grocer():
-	if not running or shopping:
+	if not running or shopping or talking:
 		return
 	shopping = true
 	$Player.frozen = true
@@ -390,3 +406,24 @@ func _make_sign(text: String, spot: Vector2):
 	var sign_label := UI.label(text, 24, Color.WHITE, 6)
 	UI.place(sign_label, spot.x - 80.0, spot.y - 56.0, 160, 32)
 	add_child(sign_label)
+
+
+# ---------- dialogue ----------
+# kind is "intro", "win" or "fail"; the match is paused while people talk.
+func _start_talk(kind: String):
+	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
+	var lines: Array = d.get(kind, [])
+	talk_kind = kind
+	if lines.is_empty():
+		_on_dialogue_finished()
+		return
+	talking = true
+	$Player.frozen = true
+	dialogue.play(d, lines, theme_id)
+
+func _on_dialogue_finished():
+	talking = false
+	if talk_kind == "intro":
+		$Player.frozen = false
+	else:
+		$HUD/MessageLabel.visible = true
