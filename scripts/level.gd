@@ -5,7 +5,8 @@ const CAMERA_SCRIPT := preload("res://scripts/camera.gd")
 const COIN_PER_TOMATO := 10
 const HORIZON := 290.0       # where the backdrop ends and the ground starts
 const FIELD_TOP := 380.0     # where the field starts on screen
-const SIDE_MARGIN := 300.0   # grass left and right of the field
+const SIDE_MARGIN := 380.0   # grass left and right of the field
+const CLIFF_GAP := 230.0     # field edge to the cliff edge (the path runs between)
 const SOIL_COLOR := Color("5d3719")
 const UI := preload("res://scripts/ui_kit.gd")
 const GROCER_UI := preload("res://scripts/grocer_ui.gd")
@@ -15,6 +16,7 @@ const DIALOGUE_UI := preload("res://scripts/dialogue.gd")
 const HUD_KIT := preload("res://scripts/hud.gd")
 const END_MENU := preload("res://scripts/end_menu.gd")
 const FENCE_FX := preload("res://scripts/fence_fx.gd")
+const TERRAIN_FX := preload("res://scripts/terrain_fx.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -52,6 +54,7 @@ var talk_kind := ""
 var dialogue: Control
 var end_menu: Control
 var cam
+var fence_x := 0.0            # where the fence starts (at the cliff)
 var cells := {}               # which grid cells hold a plot: Vector2i -> true
 var end_kind := "win"
 var end_result := {}
@@ -138,10 +141,37 @@ func _build_world():
 	bin.reparent($FieldPlane, false)
 	bin.position = $FieldPlane.to_local(bin_spot)
 	_make_sign("BIN", bin_spot)
-	_make_grocer($Player.position + Vector2(-350, 0))
 
-	# player can walk from the horizon to the edges of the map
-	$Player.bounds = Rect2(14, HORIZON + 14.0, world.size.x - 28, world.size.y - HORIZON - 28.0)
+	# cliff on the left and a dirt path in from the top left, drawn flat on the plane
+	var plots: Node2D = $FieldPlane/Plots
+	var terrain = TERRAIN_FX.new()
+	terrain.theme_id = theme_id
+	terrain.ground = Color(theme.ground)
+	var xe := -plot_spacing * 0.5 - CLIFF_GAP                  # cliff edge (flat x)
+	var y_top: float = plots.to_local(Vector2(0, HORIZON)).y
+	var y_bot: float = plots.to_local(Vector2(0, world.size.y + 60.0)).y
+	var x_far := xe - 3000.0
+	terrain.cliff = PackedVector2Array([
+		Vector2(xe, y_top), Vector2(xe, y_bot), Vector2(x_far, y_bot), Vector2(x_far, y_top)])
+	var y_path: float = plots.to_local(Vector2(0, HORIZON + 44.0)).y
+	var x_path := -plot_spacing * 0.5 - 52.0
+	terrain.path_pts = PackedVector2Array([
+		Vector2(xe + 4.0, y_path), Vector2(x_path, y_path),
+		Vector2(x_path, (rows - 0.5) * plot_spacing + 10.0)])
+	plots.add_child(terrain)
+	plots.move_child(terrain, 0)
+
+	# the screen x of the cliff edge at the top and the bottom (it slants like the plots)
+	var sx_top: float = (plots.get_global_transform() * Vector2(xe, y_top)).x
+	var sx_bot: float = (plots.get_global_transform() * Vector2(xe, y_bot)).x
+	var left := maxf(sx_top, sx_bot) + 40.0
+	_make_grocer(Vector2(maxf($Player.position.x - 350.0, left + 70.0), spawn_y))
+	# the fence starts at the cliff
+	fence_x = sx_top
+
+	# player walks from the cliff edge to the right end, horizon to the bottom
+	$Player.bounds = Rect2(left, HORIZON + 14.0, world.size.x - left - 14.0,
+			world.size.y - HORIZON - 28.0)
 
 # the lighter soil under the plots, sized from cols and rows
 func _add_soil():
@@ -357,8 +387,8 @@ func _build_backdrop():
 	var fence = FENCE_FX.new()
 	fence.theme_id = theme_id
 	fence.z_index = -10
-	fence.position = Vector2(0, HORIZON - 70.0)
-	fence.size = Vector2(world.size.x, 80.0)
+	fence.position = Vector2(fence_x, HORIZON - 70.0)
+	fence.size = Vector2(world.size.x - fence_x, 80.0)
 	add_child(fence)
 
 # Which cells get a plot. "layout" wins; otherwise "scatter" removes a share at random.
@@ -371,16 +401,47 @@ func _plot_cells(data: Dictionary, layout: Array) -> Dictionary:
 				if line[c] == "#":
 					result[Vector2i(c, r)] = true
 	else:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = int(data.get("seed", 1))
 		var scatter := float(data.get("scatter", 0.0))
-		for r in rows:
-			for c in cols:
-				if rng.randf() >= scatter:
+		if scatter <= 0.0:
+			for r in rows:
+				for c in cols:
 					result[Vector2i(c, r)] = true
+		else:
+			result = _grouped_cells(int(data.get("seed", 1)), scatter)
 	if result.is_empty():
 		result[Vector2i(0, 0)] = true
 	return result
+
+# Plots in blocks (groups) with open ground between them. "scatter" is the share of
+# cells left empty. Blocks are 1-5 wide and 1-3 deep and never touch each other.
+func _grouped_cells(seed_value: int, scatter: float) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var wanted := int(round(cols * rows * (1.0 - scatter)))
+	var best := {}
+	for attempt in 12:
+		var result := {}
+		for _try in 300:
+			if result.size() >= wanted:
+				break
+			var w := rng.randi_range(1, mini(cols, 5))
+			var h := rng.randi_range(1, mini(rows, 3))
+			var x0 := rng.randi_range(0, cols - w)
+			var y0 := rng.randi_range(0, rows - h)
+			var free := true
+			for yy in range(y0 - 1, y0 + h + 1):
+				for xx in range(x0 - 1, x0 + w + 1):
+					if result.has(Vector2i(xx, yy)):
+						free = false
+			if free:
+				for yy in range(y0, y0 + h):
+					for xx in range(x0, x0 + w):
+						result[Vector2i(xx, yy)] = true
+		if result.size() > best.size():
+			best = result
+		if best.size() >= wanted:
+			break
+	return best
 
 # How fast crops grow right now (upgrades x weather x grocer mix).
 func grow_mul() -> float:

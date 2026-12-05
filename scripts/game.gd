@@ -13,7 +13,8 @@ const OPTIONS_PATH := "user://options.json"
 # [[seconds_played, "weather"], ...]. Weathers: sunny, clear, cloudy, light_rain, rain,
 # storm, dry, snow. "grow" = seconds a tomato needs at normal speed.
 # Field shape: "cols" x "rows" (never bigger than MAX_COLS x MAX_ROWS).
-#   "scatter": 0.25 + "seed": 7  -> that share of the cells is left empty, at random
+#   "scatter": 0.35 + "seed": 7  -> that share of the cells is left empty, in groups
+#                                  (blocks of plots with open ground between them)
 #   "layout": ["##..##", ".####."] -> draw the field yourself: # = plot, . = empty
 const LEVELS := [
 	{"name": "Overgrown Lands", "theme": "green", "weather": "sunny",
@@ -22,19 +23,19 @@ const LEVELS := [
 	{"name": "Island", "theme": "island", "weather": "cloudy",
 		"weather_plan": [[0, "cloudy"], [15, "light_rain"], [35, "rain"]],
 		"time": 60.0, "target": 100, "grow": 10.0, "cols": 6, "rows": 4,
-		"scatter": 0.15, "seed": 3},
+		"scatter": 0.35, "seed": 3},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
 		"weather_plan": [[0, "sunny"], [12, "dry"]],
 		"time": 60.0, "target": 140, "grow": 12.0, "cols": 10, "rows": 5,
-		"scatter": 0.2, "seed": 7},
+		"scatter": 0.35, "seed": 7},
 	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
 		"weather_plan": [[0, "cloudy"], [10, "snow"]],
 		"time": 70.0, "target": 160, "grow": 13.0, "cols": 14, "rows": 6,
-		"scatter": 0.25, "seed": 11},
+		"scatter": 0.35, "seed": 11},
 	{"name": "Battleground", "theme": "battle", "weather": "storm",
 		"weather_plan": [[0, "cloudy"], [25, "storm"]],
 		"time": 75.0, "target": 200, "grow": 14.0, "cols": 18, "rows": 6,
-		"scatter": 0.3, "seed": 5},
+		"scatter": 0.4, "seed": 5},
 ]
 
 # ground = grass/sand color, rim = path around each plot, soil = the plow,
