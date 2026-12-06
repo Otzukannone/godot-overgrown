@@ -35,8 +35,7 @@ func _ready():
 	# the speaker stands in the sky; the text box covers the bottom of the figure
 	bust = ICONS.new()
 	bust.kind = "farmer"
-	UI.place(bust, 600, 80, 440, 440)
-	holder.add_child(bust)
+	_pixel_figure(holder, bust, Rect2(600, 80, 440, 440), 8)
 
 	var box := Panel.new()
 	box.add_theme_stylebox_override("panel", UI.box(AMBER, INK, 7, 40, true))
@@ -67,8 +66,7 @@ func _ready():
 	holder.add_child(ring)
 	portrait = ICONS.new()
 	portrait.kind = "farmer"
-	UI.place(portrait, 0, 12, 160, 160)
-	ring.add_child(portrait)
+	_pixel_figure(ring, portrait, Rect2(0, 12, 160, 160), 4)
 
 	next_btn = Button.new()
 	next_btn.focus_mode = Control.FOCUS_NONE
@@ -87,10 +85,32 @@ func _ready():
 	UI.place(hint, 120, 654, 600, 26)
 	holder.add_child(hint)
 
+# Draws the speaker at a low resolution and stretches it with nearest filtering, so the
+# familiar figure keeps its shape but is built from big square pixels (`px` screen pixels
+# per art pixel).
+func _pixel_figure(parent: Control, icon: Control, area: Rect2, px: int):
+	var view := SubViewport.new()
+	view.size = Vector2i(int(area.size.x / px), int(area.size.y / px))
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	icon.size = area.size
+	icon.scale = Vector2.ONE / float(px)
+	view.add_child(icon)
+	var shown_rect := TextureRect.new()
+	shown_rect.texture = view.get_texture()
+	shown_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	shown_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shown_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	shown_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(shown_rect, area.position.x, area.position.y, area.size.x, area.size.y)
+	shown_rect.add_child(view)
+	parent.add_child(shown_rect)
+
 func play(speaker: Dictionary, new_lines: Array, _theme_id := ""):
 	lines = new_lines
 	index = 0
 	for who in [bust, portrait]:
+		who.theme_id = str(Game.LEVELS[Game.current_level].get("theme", "green"))
 		who.accent = speaker.get("shirt", Color("d97706"))
 		who.bearded = bool(speaker.get("bearded", true))
 		who.queue_redraw()

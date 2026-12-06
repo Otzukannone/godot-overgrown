@@ -1,5 +1,6 @@
 extends Node
 
+const PIXEL_FX := preload("res://scripts/pixel_fx.gd")
 const SLOT_COUNT := 3
 const PAN_EXTRA := 200.0   # extra sky above the map that the camera can look up at
 # No field may be bigger than this, whatever a level asks for.
@@ -152,11 +153,12 @@ var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
 var upgrades := {"bag": 0, "boots": 0, "fert": 0, "corn": 0, "melon": 0}
 var boosts := {"drink": false, "time": false}   # bought for the next level
 var seed_id := "tomato"
-var options := {"fullscreen": false, "flash": true}
+var options := {"fullscreen": false, "flash": true, "pixel": 0}
 
 func _ready():
 	load_options()
 	apply_options()
+	add_child(PIXEL_FX.new())   # blocky look for everything
 
 func stars_for(coins: int, target: int) -> int:
 	if coins >= target * 1.5:

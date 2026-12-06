@@ -77,6 +77,7 @@ func _ready():
 	cells = _plot_cells(data, layout)
 	theme_id = str(data.get("theme", "green"))
 	theme = Game.THEMES[theme_id]
+	$Player.set_character(theme_id)
 	_build_world()  # must run before the plots are added
 	# Plots sit on a flat square grid; FieldPlane squashes and slants it.
 	for row in rows:
@@ -153,7 +154,7 @@ func _build_world():
 	var x_far := xe - 3000.0
 	terrain.cliff = PackedVector2Array([
 		Vector2(xe, y_top), Vector2(xe, y_bot), Vector2(x_far, y_bot), Vector2(x_far, y_top)])
-	var y_path: float = plots.to_local(Vector2(0, HORIZON + 44.0)).y
+	var y_path: float = plots.to_local(Vector2(0, HORIZON + 62.0)).y
 	var x_path := -plot_spacing * 0.5 - 52.0
 	terrain.path_pts = PackedVector2Array([
 		Vector2(xe + 4.0, y_path), Vector2(x_path, y_path),
@@ -387,7 +388,7 @@ func _build_backdrop():
 	var fence = FENCE_FX.new()
 	fence.theme_id = theme_id
 	fence.z_index = -10
-	fence.position = Vector2(fence_x, HORIZON - 70.0)
+	fence.position = Vector2(fence_x, HORIZON - 44.0)
 	fence.size = Vector2(world.size.x - fence_x, 80.0)
 	add_child(fence)
 

@@ -3,6 +3,7 @@ extends Control
 # layer "back" sits behind the distant scenery, "front" in front of it.
 # theme_id: green, island, desert, battle.
 
+const PIXEL_ART := preload("res://scripts/pixel_art.gd")
 const BASE_H := 190.0   # the scenery below is drawn for a 190px-tall band
 const SKY_TOP := {
 	"green": Color("3d9bff"), "island": Color("49b4ff"),
@@ -15,6 +16,7 @@ var t := 0.0
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _process(delta):
 	t += delta
@@ -37,20 +39,46 @@ func _grad(y0: float, y1: float, top: Color, bottom: Color):
 		PackedVector2Array([Vector2(0, y0), Vector2(w, y0), Vector2(w, y1), Vector2(0, y1)]),
 		PackedColorArray([top, top, bottom, bottom]))
 
+# Hills built from 6-pixel columns, so the skyline climbs in square steps. They creep
+# (they stay put; the sky and trees carry the motion).
 func _ridge(base: float, amp: float, freq: float, phase: float, color: Color, bottom: float):
-	var pts := PackedVector2Array()
+	var step := 6.0
 	var x := 0.0
-	while x <= size.x + 40.0:
-		var y := base + sin(x * freq + phase) * amp + sin(x * freq * 2.3 + phase * 1.7) * amp * 0.4
-		pts.append(Vector2(x, y))
-		x += 40.0
-	pts.append(Vector2(x, bottom))
-	pts.append(Vector2(0, bottom))
-	draw_colored_polygon(pts, color)
+	var ph := phase
+	while x <= size.x + step:
+		var y := base + sin(x * freq + ph) * amp + sin(x * freq * 2.3 + ph * 1.7) * amp * 0.4
+		y = roundf(y / step) * step
+		draw_rect(Rect2(x, y, step, bottom - y), color)
+		x += step
 
 func _cloud(p: Vector2, s: float, color := Color(1, 1, 1, 0.95)):
-	for d in [[0.0, 0.0, 28.0], [26.0, -10.0, 24.0], [52.0, 0.0, 26.0], [24.0, 8.0, 24.0]]:
-		draw_circle(p + Vector2(d[0], d[1]) * s, d[2] * s, color)
+	var tex: Texture2D = PIXEL_ART.cloud()
+	var px := 3.0 if s < 1.0 else 4.0
+	draw_texture_rect(tex, Rect2(roundf(p.x / px) * px, roundf(p.y / px) * px,
+		tex.get_width() * px, tex.get_height() * px), false, color)
+
+# a pixel-art tree standing with its feet at (x, ground_y). The wind bends it in whole
+# art pixels: each row shifts a little, more the higher it is, so it moves in clean steps.
+func _tree(x: float, ground_y: float, phase := 0):
+	var tex: Texture2D = PIXEL_ART.tree(theme_id)
+	var s: float = PIXEL_ART.PX_BIG
+	var tw := tex.get_width()
+	var th := tex.get_height()
+	var amp := 0.0
+	match theme_id:
+		"green":
+			amp = 2.4
+		"island":
+			amp = 3.2
+		"winter":
+			amp = 1.2
+	var left := roundf((x - tw * s / 2.0) / s) * s
+	var gust := sin(t * 1.4 + phase * 1.7)
+	for row in th:
+		var up := 1.0 - float(row) / float(th)
+		var off := roundf(gust * amp * up * up) * s
+		draw_texture_rect_region(tex, Rect2(left + off, ground_y - (th - row) * s, tw * s, s),
+			Rect2(0, row, tw, 1))
 
 func _drift(i: int, speed: float, spacing: float) -> float:
 	return fposmod(i * spacing + t * speed, size.x + 400.0) - 200.0
@@ -67,13 +95,8 @@ func _front_green():
 	var i := 0
 	var x := 60.0
 	while x < size.x + 100.0:
-		var sway := sin(t * 1.2 + i) * 1.5
-		var c := Vector2(x + sway, 128.0)
-		draw_rect(Rect2(x - 7, 140, 14, 46), Color("6b4423"))
-		draw_circle(c, 38, Color("2f7d36"))
-		draw_circle(c + Vector2(-26, 14), 28, Color("2a6f31"))
-		draw_circle(c + Vector2(26, 14), 28, Color("348a3c"))
-		x += 170.0 + (i * 37) % 50
+		_tree(x, 188.0, i)
+		x += 150.0 + (i * 37) % 60
 		i += 1
 
 # ---------- island ----------
@@ -113,17 +136,8 @@ func _front_island():
 	var i := 0
 	var x := 90.0
 	while x < size.x + 100.0:
-		var sway := sin(t * 1.5 + i) * 3.0
-		var top := Vector2(x + 14 + sway, 70)
-		draw_polyline(PackedVector2Array([
-			Vector2(x, 178), Vector2(x + 8, 130), Vector2(top.x, top.y)]), Color("6b4423"), 8.0)
-		for k in 6:
-			var a := -PI / 2.0 + (k - 2.5) * 0.55
-			var tip := top + Vector2.from_angle(a + sway * 0.01) * 52.0 + Vector2(0, 16)
-			draw_line(top, tip, Color("2f8f3a"), 7.0)
-		draw_circle(top + Vector2(-4, 6), 5, Color("5a3a1a"))
-		draw_circle(top + Vector2(5, 7), 5, Color("5a3a1a"))
-		x += 420.0 + (i * 53) % 90
+		_tree(x, 186.0, i)
+		x += 380.0 + (i * 53) % 90
 		i += 1
 
 # ---------- dry lands ----------
@@ -145,20 +159,40 @@ func _front_desert():
 	var i := 0
 	var x := 220.0
 	while x < size.x:
-		draw_rect(Rect2(x, 128, 12, 58), Color("2f7d32"))
-		draw_rect(Rect2(x - 12, 144, 12, 6), Color("2f7d32"))
-		draw_rect(Rect2(x - 12, 128, 6, 22), Color("2f7d32"))
-		draw_rect(Rect2(x + 12, 150, 12, 6), Color("2f7d32"))
-		draw_rect(Rect2(x + 18, 134, 6, 22), Color("2f7d32"))
+		_tree(x, 186.0, i)
 		x += 460.0 + (i * 41) % 80
 		i += 1
-	var tx := fposmod(t * 40.0, size.x + 120.0) - 60.0
-	var c := Vector2(tx, 168)
-	draw_arc(c, 12, 0, TAU, 16, Color("8a5a2a"), 2.0)
-	for k in 3:
-		var a := t * 3.0 + k * PI / 3.0
-		draw_line(c + Vector2.from_angle(a) * 12.0, c - Vector2.from_angle(a) * 12.0,
-			Color("8a5a2a"), 2.0)
+	_tumbleweed()
+	_breeze()
+
+# An occasional tumbleweed: it rolls across, bouncing, then the desert is quiet for a while.
+func _tumbleweed():
+	var cycle := 22.0
+	var speed := 85.0
+	var tc := fposmod(t, cycle)
+	var x := -40.0 + tc * speed
+	if x > size.x + 40.0:
+		return
+	var bounce := absf(sin(tc * 3.6)) * 14.0
+	var tex: Texture2D = PIXEL_ART.tumbleweed(int(tc * 7.0))
+	var s: float = PIXEL_ART.PX_BIG
+	draw_texture_rect(tex, Rect2(roundf(x / s) * s, roundf((172.0 - bounce) / s) * s - tex.get_height() * s,
+		tex.get_width() * s, tex.get_height() * s), false)
+
+# A faint wind: sandy streaks that blow across in gusts and fade between them.
+func _breeze():
+	var s: float = PIXEL_ART.PX_BIG
+	for i in 16:
+		var gust := clampf(0.55 + 0.7 * sin(t * 0.35 + i * 0.5), 0.0, 1.0)
+		if gust <= 0.02:
+			continue
+		var x := fposmod(t * (70.0 + (i % 5) * 18.0) + i * 211.0, size.x + 260.0) - 130.0
+		var y := 110.0 + float((i * 37) % 70) + roundf(sin(t * 1.3 + i) * 2.0) * s
+		var w := (4 + (i % 4) * 3) * s
+		draw_rect(Rect2(roundf(x / s) * s, roundf(y / s) * s, w, s),
+			Color(1.0, 0.9, 0.7, 0.5 * gust))
+		draw_rect(Rect2(roundf(x / s) * s + s * 2.0, roundf(y / s) * s + s, w * 0.5, s),
+			Color(1.0, 0.9, 0.7, 0.3 * gust))
 
 # ---------- battleground ----------
 func _back_battle():
@@ -174,15 +208,63 @@ func _back_battle():
 			var age := fposmod(t * 0.25 + k * 0.1 + i * 0.13, 1.0)
 			var p := Vector2(cx + sin(age * 5.0 + i) * 12.0 + age * 30.0, 178.0 - age * 160.0)
 			draw_circle(p, 14.0 + age * 34.0, Color(0.11, 0.07, 0.06, (1.0 - age) * 0.55))
-	for i in 3:
-		var px := fposmod(t * (45.0 + i * 15.0) + i * 500.0, size.x + 200.0) - 100.0
-		var py := 45.0 + i * 22.0
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(px - 14, py), Vector2(px + 8, py - 3), Vector2(px + 16, py),
-			Vector2(px + 8, py + 3)]), Color(0.07, 0.04, 0.03))
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(px - 2, py), Vector2(px - 7, py - 11), Vector2(px + 3, py - 11)]),
-			Color(0.07, 0.04, 0.03))
+	_air_raid()
+
+# Fighters and a bomber cross the sky now and then; the bomber drops a bomb that
+# explodes on the horizon. Each one waits between passes (a "cycle" longer than the trip).
+func _air_raid():
+	var s: float = PIXEL_ART.PX_BIG
+	var run := size.x + 400.0
+	# two fighters on their own schedules
+	for i in 2:
+		var speed := 150.0 + i * 40.0
+		var cycle := run / speed + 9.0 + i * 7.0
+		var tc := fposmod(t + i * 11.0, cycle)
+		var x := -200.0 + tc * speed
+		if x > size.x + 200.0:
+			continue
+		var y := 40.0 + i * 24.0
+		var jet: Texture2D = PIXEL_ART.plane("jet")
+		var px := roundf(x / s) * s
+		var py := roundf(y / s) * s
+		draw_texture_rect(jet, Rect2(px, py, jet.get_width() * s, jet.get_height() * s), false)
+		# afterburner flame that flickers between two sizes
+		var fl := 3 + int(t * 14.0) % 2 * 2
+		draw_rect(Rect2(px - fl * s, py + 5.0 * s, fl * s, s), Color("ffb02a"))
+		draw_rect(Rect2(px - (fl - 1) * s, py + 5.0 * s, (fl - 1) * s, s), Color("fff0a0"))
+	# the bomber (slower, higher) and its bomb
+	var bspeed := 70.0
+	var bcycle := run / bspeed + 14.0
+	var bt := fposmod(t + 5.0, bcycle)
+	var bx := -200.0 + bt * bspeed
+	var by := 30.0
+	var drop_x := size.x * 0.42
+	var drop_t := (drop_x + 200.0) / bspeed
+	var fall := 0.9
+	if bx < size.x + 200.0:
+		var bomber: Texture2D = PIXEL_ART.plane("bomber")
+		draw_texture_rect(bomber, Rect2(roundf(bx / s) * s, roundf(by / s) * s,
+			bomber.get_width() * s, bomber.get_height() * s), false)
+		var blur := 5 if int(t * 20.0) % 2 == 0 else 3   # spinning propellers
+		for ex in [19, 26]:
+			draw_rect(Rect2(roundf(bx / s) * s + (ex + 1) * s, roundf(by / s) * s + (14 - blur / 2) * s,
+				s, blur * s), Color(0.3, 0.2, 0.2, 0.7))
+	var dt := bt - drop_t
+	if dt >= 0.0 and dt < fall:
+		var bomb_x := drop_x + bspeed * dt * 0.5
+		var bomb_y := by + 14.0 * s + 120.0 * dt * dt * 1.3 * 1.0 + dt * 40.0
+		var bx2 := roundf(bomb_x / s) * s
+		var by2 := roundf(bomb_y / s) * s
+		draw_rect(Rect2(bx2, by2, 2.0 * s, 4.0 * s), Color("1c1517"))
+		draw_rect(Rect2(bx2 - s, by2 - s, 4.0 * s, s), Color("1c1517"))
+	elif dt >= fall and dt < fall + 0.7:
+		var k := (dt - fall) / 0.7
+		var ex := roundf((drop_x + bspeed * fall * 0.5) / s) * s
+		var r := (2.0 + k * 9.0) * s
+		var a := 1.0 - k
+		draw_rect(Rect2(ex - r, 176.0 - r * 0.8, r * 2.0, r * 0.8), Color(1.0, 0.5, 0.1, 0.8 * a))
+		draw_rect(Rect2(ex - r * 0.6, 176.0 - r * 1.3, r * 1.2, r * 0.9), Color(1.0, 0.85, 0.3, 0.9 * a))
+		draw_rect(Rect2(ex - r * 0.25, 176.0 - r * 1.7, r * 0.5, r * 0.9), Color(0.1, 0.07, 0.06, 0.7 * a))
 
 func _front_battle():
 	var i := 0
@@ -201,6 +283,31 @@ func _front_battle():
 			draw_circle(fc + Vector2(0, 2), 4.0, Color(1, 0.9, 0.4))
 		x += 110.0
 		i += 1
+	_helicopter()
+
+# A helicopter that patrols close to the field: bigger and lower than the jets, with a
+# spinning rotor and a slight hover bob, then it leaves for a while.
+func _helicopter():
+	var s: float = PIXEL_ART.PX_BIG + 1.0
+	var speed := 55.0
+	var run := size.x + 500.0
+	var cycle := run / speed + 12.0
+	var tc := fposmod(t + 20.0, cycle)
+	var x := -250.0 + tc * speed
+	if x > size.x + 250.0:
+		return
+	var tex: Texture2D = PIXEL_ART.plane("heli")
+	var bob := roundf(sin(t * 2.2) * 2.0) * s
+	var px := roundf(x / s) * s
+	var py := roundf((92.0 + bob) / s) * s
+	draw_texture_rect(tex, Rect2(px, py, tex.get_width() * s, tex.get_height() * s), false)
+	# main rotor: a long blade and a short blur, flipping fast
+	var long_blade := int(t * 24.0) % 2 == 0
+	var blade := 30.0 if long_blade else 20.0
+	draw_rect(Rect2(px + (18.0 - blade / 2.0 + 1.0) * s, py + 1.0 * s, blade * s, s), Color("1c1517"))
+	# tail rotor
+	var tail := 4.0 if int(t * 24.0) % 2 == 0 else 2.0
+	draw_rect(Rect2(px, py + (5.0 - tail / 2.0) * s, s, tail * s), Color(0.1, 0.07, 0.07, 0.8))
 
 # ---------- frostbite valley ----------
 func _back_winter():
@@ -217,16 +324,7 @@ func _front_winter():
 	var i := 0
 	var x := 50.0
 	while x < size.x + 60.0:
-		var h := 90.0 + (i * 37) % 40
-		draw_rect(Rect2(x - 5, 162, 10, 18), Color("5a3a22"))
-		for k in 3:
-			var w := 52.0 - k * 12.0
-			var y := 162.0 - k * (h / 3.2)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(x - w, y), Vector2(x + w, y), Vector2(x, y - h / 2.4)]), Color("1f5a3a"))
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(x - w * 0.55, y - h / 5.0), Vector2(x + w * 0.55, y - h / 5.0),
-				Vector2(x, y - h / 2.4)]), Color("f4f9fc"))
+		_tree(x, 184.0, i)
 		x += 150.0 + (i * 53) % 80
 		i += 1
 	# a far cabin with smoke

@@ -2,13 +2,25 @@ extends Control
 # Tiny drawn icons for the menu buttons. Set `kind` before adding to the scene:
 # sprout, tomato, gear, door, lock, stars (uses `count`).
 
+const PIXEL_ART := preload("res://scripts/pixel_art.gd")
+
 var kind := ""
 var count := 0
 var accent := Color("d97706")   # shirt colour of the farmer
 var bearded := true
+var theme_id := "green"   # which pixel character the "bust" kind shows
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+# the pixel-art character, head and shoulders, at a whole-number scale
+func _bust():
+	var tex: Texture2D = PIXEL_ART.bust(theme_id)
+	var s := mini(int(minf(size.x / tex.get_width(), size.y / tex.get_height())), 20)
+	var w := tex.get_width() * s
+	var h := tex.get_height() * s
+	draw_texture_rect(tex, Rect2((size.x - w) / 2.0, size.y - h, w, h), false)
 
 func _ellipse(c: Vector2, rx: float, ry: float, rot: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -31,9 +43,117 @@ func _star(c: Vector2, r: float, filled: bool):
 		pts.append(c + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * rad)
 	draw_colored_polygon(pts, Color("facc15") if filled else Color("4b5563"))
 
+# the shared head: face circle and eyes
+func _face(skin: Color):
+	draw_circle(Vector2(0, -8), 19, skin)
+	draw_circle(Vector2(-7, -10), 2.2, Color("2b1a14"))
+	draw_circle(Vector2(7, -10), 2.2, Color("2b1a14"))
+
+func _half_dome(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 15:
+		var a := PI + PI * k / 14.0
+		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	return pts
+
+func _island_keeper():
+	var skin := Color("d99a6c")
+	draw_rect(Rect2(-30, 12, 60, 80), Color("1fa6a8"))            # teal shirt
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-9, 12), Vector2(9, 12), Vector2(0, 34)]), skin)  # open collar
+	for f in [Vector2(-20, 26), Vector2(14, 40), Vector2(-8, 52), Vector2(22, 20), Vector2(-22, 62)]:
+		draw_circle(f, 5.0, Color("ff6f91"))
+		draw_circle(f, 2.0, Color("ffe27a"))
+	_face(skin)
+	draw_arc(Vector2(0, -2), 8.0, 0.3, PI - 0.3, 8, Color("7a3a2a"), 2.0)   # smile
+	draw_colored_polygon(_ellipse(Vector2(0, -22), 46.0, 9.0, 0.0), Color("ecc864"))
+	draw_rect(Rect2(-17, -46, 34, 26), Color("e0b84e"))
+	draw_rect(Rect2(-17, -29, 34, 7), Color("d9493f"))            # red band
+
+func _cowboy():
+	var skin := Color("e0a878")
+	draw_rect(Rect2(-30, 12, 60, 80), Color("d8d0b8"))            # shirt
+	draw_rect(Rect2(-30, 12, 20, 80), Color("6b4423"))            # leather vest
+	draw_rect(Rect2(10, 12, 20, 80), Color("6b4423"))
+	_face(skin)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-12, 4), Vector2(0, 0), Vector2(12, 4), Vector2(8, 9), Vector2(0, 5),
+		Vector2(-8, 9)]), Color("5a3a1a"))                        # moustache
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-19, 10), Vector2(19, 10), Vector2(0, 36)]), Color("c0392b"))   # bandana
+	for d in [Vector2(-8, 16), Vector2(6, 17), Vector2(0, 26)]:
+		draw_circle(d, 1.8, Color("f2e6d8"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-42, -20), Vector2(-30, -26), Vector2(30, -26), Vector2(42, -20),
+		Vector2(34, -15), Vector2(-34, -15)]), Color("8a5a2b"))   # wide brim
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-16, -24), Vector2(-14, -46), Vector2(-4, -43), Vector2(4, -43),
+		Vector2(14, -46), Vector2(16, -24)]), Color("8a5a2b"))    # creased crown
+	draw_rect(Rect2(-16, -31, 32, 7), Color("3a2418"))            # dark band
+
+func _snow_explorer():
+	var skin := Color("f0c0a0")
+	draw_rect(Rect2(-36, 12, 72, 80), Color("2f7fd0"))            # puffy jacket
+	for q in 5:
+		draw_rect(Rect2(-36, 24 + q * 14, 72, 2), Color("2562a6"))   # quilting
+	draw_rect(Rect2(-36, 44, 72, 7), Color("f2d24a"))             # reflective stripe
+	draw_colored_polygon(_ellipse(Vector2(0, 14), 26.0, 8.0, 0.0), Color("2a68ad"))   # collar
+	_face(skin)
+	draw_circle(Vector2(-12, -3), 3.5, Color("f09a8a"))           # cold cheeks
+	draw_circle(Vector2(12, -3), 3.5, Color("f09a8a"))
+	draw_colored_polygon(_half_dome(Vector2(0, -20), 23.0, 24.0), Color("d1453b"))   # beanie
+	draw_rect(Rect2(-23, -22, 46, 9), Color("b3342c"))            # folded cuff
+	draw_circle(Vector2(0, -47), 8.0, Color("f4f9fc"))            # pompom
+	draw_rect(Rect2(-24, -19, 48, 5), Color("3a3f48"))            # goggle strap
+	for gx in [-9.0, 9.0]:
+		draw_circle(Vector2(gx, -17), 8.0, Color("3a3f48"))
+		draw_circle(Vector2(gx, -17), 5.5, Color("7fd3f0"))
+		draw_circle(Vector2(gx - 2, -19), 1.8, Color("e8f8ff"))
+
+func _soldier():
+	var skin := Color("d9a37e")
+	draw_rect(Rect2(-30, 12, 60, 80), Color("6a7a4a"))            # jacket
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-30, 12), Vector2(-14, 12), Vector2(-18, 22), Vector2(-12, 28),
+		Vector2(-22, 38), Vector2(-30, 32)]), Color("3f4a2a"))    # torn patch
+	draw_rect(Rect2(-30, 24, 12, 9), Color("e8e4d4"))             # arm bandage
+	draw_rect(Rect2(-27, 27, 5, 3), Color("a33a2a"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-30, 12), Vector2(-24, 12), Vector2(26, 70), Vector2(20, 78)]),
+		Color("3a2a1a"))                                          # ammo strap
+	for b in 4:
+		draw_rect(Rect2(-14 + b * 11, 22 + b * 11, 5, 8), Color("c8a23a"))
+	_face(skin)
+	draw_rect(Rect2(-17, 4, 34, 6), Color(0.2, 0.12, 0.08, 0.45))   # stubble
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(5, -3), Vector2(16, -9), Vector2(19, -3), Vector2(8, 4)]),
+		Color("e8e4d4"))                                          # cheek bandage
+	draw_line(Vector2(9, -3), Vector2(14, -6), Color("a33a2a"), 1.5)
+	draw_circle(Vector2(-10, 4), 3.0, Color(0.25, 0.15, 0.1, 0.6))   # dirt
+	draw_line(Vector2(-19, -12), Vector2(-16, 22), Color("3a2a1a"), 3.0)   # helmet strap
+	draw_line(Vector2(19, -12), Vector2(16, 22), Color("3a2a1a"), 3.0)
+	draw_colored_polygon(_half_dome(Vector2(0, -16), 27.0, 28.0), Color("5d6b4a"))   # helmet
+	draw_rect(Rect2(-27, -19, 54, 6), Color("3c4630"))            # helmet rim
+	for d in [Vector2(-12, -34), Vector2(8, -38), Vector2(16, -26)]:
+		draw_circle(d, 5.0, Color("4a5638"))                      # camo patches
+
 func _farmer(c: Vector2):
 	var s := minf(size.x, size.y) / 100.0
 	draw_set_transform(c, 0.0, Vector2(s, s))
+	# same body and head as the farmer, with a different costume for each level
+	match theme_id:
+		"island":
+			_island_keeper()
+			return
+		"desert":
+			_cowboy()
+			return
+		"winter":
+			_snow_explorer()
+			return
+		"battle":
+			_soldier()
+			return
 	draw_rect(Rect2(-30, 12, 60, 80), accent)
 	draw_rect(Rect2(-20, 28, 40, 70), Color("3d5a8a"))
 	draw_line(Vector2(-14, 12), Vector2(-14, 32), Color("3d5a8a"), 5.0)
@@ -54,6 +174,8 @@ func _draw():
 	match kind:
 		"farmer":
 			_farmer(c)
+		"bust":
+			_bust()
 		"stopwatch":
 			draw_rect(Rect2(c.x - 6, c.y - 28, 12, 8), Color("b8860b"))
 			draw_circle(c + Vector2(0, 4), 25, Color("b8860b"))

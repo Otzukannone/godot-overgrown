@@ -5,6 +5,8 @@ signal message(text)          # short hint for the HUD
 signal bag_changed
 signal grocer_requested
 
+const PIXEL_ART := preload("res://scripts/pixel_art.gd")
+
 @export var speed := 220.0
 @export var reach := 70.0
 var bag: Array[String] = []   # crop ids, e.g. ["tomato", "corn"]
@@ -13,13 +15,41 @@ var speed_mul := 1.0
 var seed_id := "tomato"
 var frozen := false           # true while a shop is open
 var bounds := Rect2()         # set by level.gd
+var art: Sprite2D
+var walk_time := 0.0
 
-func _physics_process(_delta):
+func _ready():
+	$Body.visible = false   # the old flat box
+	art = Sprite2D.new()
+	art.texture = PIXEL_ART.player()
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.scale = Vector2.ONE * PIXEL_ART.PX_BIG
+	art.centered = false
+	var tex: Texture2D = art.texture
+	var s := PIXEL_ART.PX_BIG
+	art.position = Vector2(-tex.get_width() * s / 2.0, -tex.get_height() * s)
+	add_child(art)
+
+# level.gd calls this with the level's theme: farmer, island keeper, cowboy, ...
+func set_character(theme_id: String):
+	art.texture = PIXEL_ART.player(theme_id)
+
+func _physics_process(delta):
 	if frozen:
 		return
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = Vector2(dir.x, dir.y * 0.6) * speed * speed_mul
 	move_and_slide()
+	# face the way we walk, and hop one art pixel with each step
+	if absf(dir.x) > 0.1:
+		art.flip_h = dir.x < 0.0
+	var base_y: float = -art.texture.get_height() * PIXEL_ART.PX_BIG
+	if dir.length() > 0.1:
+		walk_time += delta * 10.0
+		art.position.y = base_y - (PIXEL_ART.PX_BIG if int(walk_time) % 2 == 0 else 0)
+	else:
+		walk_time = 0.0
+		art.position.y = base_y
 	if bounds.has_area():
 		position = position.clamp(bounds.position, bounds.end)
 
