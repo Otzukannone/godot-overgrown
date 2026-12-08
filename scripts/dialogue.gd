@@ -6,6 +6,7 @@ extends Control
 signal finished
 
 const UI := preload("res://scripts/ui_kit.gd")
+const PIXEL_ART := preload("res://scripts/pixel_art.gd")
 const ICONS := preload("res://scripts/icons.gd")
 const CHARS_PER_SEC := 48.0
 const INK := Color("2b1a14")
@@ -22,6 +23,10 @@ var text_label: Label
 var portrait
 var bust
 var next_btn: Button
+var item_card: Panel
+var item_tex: TextureRect
+var item_name: Label
+var item_hint: Label
 
 func _ready():
 	visible = false
@@ -68,6 +73,30 @@ func _ready():
 	portrait.kind = "farmer"
 	_pixel_figure(ring, portrait, Rect2(0, 12, 160, 160), 4)
 
+	# a card for an item handed over in a cutscene (the rifle)
+	item_card = Panel.new()
+	item_card.add_theme_stylebox_override("panel", UI.box(AMBER, INK, 7, 28, true))
+	UI.place(item_card, 150, 100, 380, 280)
+	item_card.pivot_offset = Vector2(190, 140)
+	item_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item_card.visible = false
+	holder.add_child(item_card)
+	item_name = UI.label("", 34, INK)
+	item_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.place(item_name, 0, 14, 380, 44)
+	item_card.add_child(item_name)
+	item_tex = TextureRect.new()
+	item_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	item_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	item_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	item_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(item_tex, 46, 66, 288, 112)
+	item_card.add_child(item_tex)
+	item_hint = UI.label("", 22, INK)
+	item_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.place(item_hint, 0, 196, 380, 70)
+	item_card.add_child(item_hint)
+
 	next_btn = Button.new()
 	next_btn.focus_mode = Control.FOCUS_NONE
 	for k in ["normal", "hover", "pressed"]:
@@ -106,7 +135,7 @@ func _pixel_figure(parent: Control, icon: Control, area: Rect2, px: int):
 	shown_rect.add_child(view)
 	parent.add_child(shown_rect)
 
-func play(speaker: Dictionary, new_lines: Array, _theme_id := ""):
+func play(speaker: Dictionary, new_lines: Array, _theme_id := "", item := ""):
 	lines = new_lines
 	index = 0
 	for who in [bust, portrait]:
@@ -115,6 +144,14 @@ func play(speaker: Dictionary, new_lines: Array, _theme_id := ""):
 		who.bearded = bool(speaker.get("bearded", true))
 		who.queue_redraw()
 	name_label.text = str(speaker.get("name", ""))
+	item_card.visible = item == "rifle"
+	if item_card.visible:
+		item_name.text = "BLANK RIFLE"
+		item_tex.texture = PIXEL_ART.rifle()
+		item_hint.text = "Face a bird, press F\nReloads in 5 seconds"
+		item_card.scale = Vector2(0.2, 0.2)
+		create_tween().tween_property(item_card, "scale", Vector2.ONE, 0.45) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	visible = true
 	holder.modulate.a = 0.0
 	holder.position.y = 40.0
@@ -144,6 +181,7 @@ func _advance():
 
 func _close():
 	visible = false
+	item_card.visible = false
 	finished.emit()
 
 func _process(delta):

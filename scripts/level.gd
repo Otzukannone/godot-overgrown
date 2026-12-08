@@ -17,6 +17,8 @@ const HUD_KIT := preload("res://scripts/hud.gd")
 const END_MENU := preload("res://scripts/end_menu.gd")
 const FENCE_FX := preload("res://scripts/fence_fx.gd")
 const TERRAIN_FX := preload("res://scripts/terrain_fx.gd")
+const GULL := preload("res://scripts/hostile.gd")
+const GUN_HUD := preload("res://scripts/gun_hud.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -54,6 +56,10 @@ var talk_kind := ""
 var dialogue: Control
 var end_menu: Control
 var cam
+var hostile_cfg := {}         # from the level data, e.g. seagulls on the island
+var hostile_timer := 0.0
+var claimed := {}             # plots a bird is already after
+var gear_shown := false       # the rifle cutscene has played
 var fence_x := 0.0            # where the fence starts (at the cliff)
 var cells := {}               # which grid cells hold a plot: Vector2i -> true
 var end_kind := "win"
@@ -223,11 +229,37 @@ func _process(delta):
 		if bolt_timer <= 0.0:
 			flash = 1.0
 			bolt_timer = randf_range(6.0, 14.0)
+	if not hostile_cfg.is_empty():
+		hostile_timer -= delta
+		if hostile_timer <= 0.0:
+			hostile_timer = _spawn_hostiles()
 	time_left -= delta
 	if time_left <= 0.0:
 		time_left = 0.0
 		_finish()
 	_update_hud()
+
+# A flock of gulls heads for planted plots. Returns the seconds until the next flock.
+func _spawn_hostiles() -> float:
+	var options: Array = []
+	for plot in get_tree().get_nodes_in_group("plots"):
+		if plot.has_crop() and not claimed.has(plot):
+			options.append(plot)
+	if options.is_empty():
+		return 3.0   # nothing planted yet, try again soon
+	options.shuffle()
+	var count := mini(randi_range(1, int(hostile_cfg.get("flock", 2))), options.size())
+	for i in count:
+		var target = options[i]
+		claimed[target] = true
+		var gull = GULL.new()
+		gull.setup(self, target)
+		add_child(gull)
+		var side := -1.0 if randf() < 0.5 else 1.0
+		gull.global_position = target.global_position + Vector2(
+			side * randf_range(800.0, 1000.0), -randf_range(380.0, 520.0))
+	show_toast("Seagulls! Face them and press F")
+	return float(hostile_cfg.get("every", 16.0)) * randf_range(0.8, 1.2)
 
 func _on_delivered(value):
 	coins += value
@@ -302,6 +334,10 @@ func _setup_systems(data: Dictionary):
 	p.message.connect(show_toast)
 	p.bag_changed.connect(_update_hud)
 	p.grocer_requested.connect(_open_grocer)
+	hostile_cfg = data.get("hostiles", {})
+	if not hostile_cfg.is_empty():
+		p.set_rifle(true)
+		hostile_timer = float(hostile_cfg.get("first", 15.0))
 
 	var tint_layer := CanvasLayer.new()
 	tint_layer.layer = 0
@@ -346,6 +382,10 @@ func _setup_systems(data: Dictionary):
 	$HUD/TimeLabel.visible = false
 	hud = HUD_KIT.new()
 	$HUD.add_child(hud)
+	if not hostile_cfg.is_empty():
+		var gun := GUN_HUD.new()
+		gun.player = $Player
+		$HUD.add_child(gun)
 	toast_label = UI.label("", 32, Color.WHITE, 8)
 	UI.place(toast_label, 240, 560, 800, 50)
 	toast_label.modulate.a = 0.0
@@ -590,6 +630,12 @@ func _start_talk(kind: String):
 	dialogue.play(d, lines, theme_id)
 
 func _on_dialogue_finished():
+	# the island's intro is followed by a short rifle cutscene
+	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
+	if talk_kind == "intro" and d.has("gear") and not gear_shown:
+		gear_shown = true
+		dialogue.play(d, d.gear, theme_id, "rifle")
+		return
 	cam.look_up(false)
 	await get_tree().create_timer(0.7).timeout
 	talking = false
@@ -599,6 +645,8 @@ func _on_dialogue_finished():
 func _after_talk():
 	if talk_kind == "intro":
 		$Player.frozen = false
+		if gear_shown:
+			show_toast("Rifle ready! Face a bird and press F")
 	else:
 		_show_end_menu()
 

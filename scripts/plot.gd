@@ -56,6 +56,17 @@ func plant(id: String) -> bool:
 	_refresh()
 	return true
 
+func has_crop() -> bool:
+	return state != State.EMPTY
+
+# A gull ate it: the plot goes back to empty soil.
+func eat() -> bool:
+	if state == State.EMPTY:
+		return false
+	state = State.EMPTY
+	_refresh()
+	return true
+
 func is_ready() -> bool:
 	return state == State.READY
 

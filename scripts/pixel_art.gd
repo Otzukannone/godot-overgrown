@@ -677,3 +677,77 @@ static func tumbleweed(frame: int) -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
+
+# ---------- seagull (faces right): 0 wings up, 1 wings down, 2 standing, 3 pecking ----------
+static func _line(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color):
+	var steps := maxi(absi(x1 - x0), absi(y1 - y0))
+	for i in steps + 1:
+		var f := float(i) / float(maxi(steps, 1))
+		_px(img, roundi(lerpf(x0, x1, f)), roundi(lerpf(y0, y1, f)), c)
+
+static func gull(frame: int) -> ImageTexture:
+	var key := "gull_%d" % frame
+	if _cache.has(key):
+		return _cache[key]
+	var img := Image.create(20, 14, false, Image.FORMAT_RGBA8)
+	var white := Color("f6f6f2")
+	var gray := Color("8d96a3")
+	var beak := Color("f2b21f")
+	var peck := frame == 3
+	_fill(img, 4, 6, 10, 4, white)               # body
+	_fill(img, 5, 5, 8, 1, white)
+	_fill(img, 2, 7, 3, 2, white)                # tail
+	_fill(img, 1, 8, 2, 1, gray)
+	var hy := 5 if peck else 3                   # head (lower when pecking)
+	var hx := 14 if not peck else 14
+	_fill(img, hx, hy, 3, 3, white)
+	_fill(img, hx + 3, hy + 1, 2, 1, beak)
+	_px(img, hx + 1, hy + 1, Color("1c1517"))
+	if peck:
+		_fill(img, 13, 7, 2, 2, white)
+	match frame:
+		0:
+			_line(img, 7, 6, 3, 0, gray)
+			_line(img, 8, 6, 4, 0, gray)
+			_line(img, 9, 6, 6, 0, gray)
+			_fill(img, 3, 0, 2, 1, Color("2a2a33"))
+		1:
+			_line(img, 7, 9, 3, 13, gray)
+			_line(img, 8, 9, 4, 13, gray)
+			_line(img, 9, 9, 6, 13, gray)
+			_fill(img, 3, 13, 2, 1, Color("2a2a33"))
+		_:
+			_fill(img, 5, 6, 7, 2, gray)         # folded wing
+			_fill(img, 6, 10, 1, 3, Color("f08a2a"))   # legs
+			_fill(img, 10, 10, 1, 3, Color("f08a2a"))
+	_outline(img, Color("2b2b33"))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+# ---------- the blank-firing rifle (faces right), 18 x 7 ----------
+static func rifle() -> ImageTexture:
+	if _cache.has("rifle"):
+		return _cache["rifle"]
+	var img := Image.create(18, 7, false, Image.FORMAT_RGBA8)
+	var steel := Color("6b7280")
+	var dark := Color("3a3f48")
+	var wood := Color("8a5a2b")
+	_fill(img, 0, 3, 6, 3, wood)                 # stock
+	_fill(img, 0, 3, 6, 1, wood.lightened(0.25))
+	_fill(img, 0, 5, 6, 1, wood.darkened(0.3))
+	_fill(img, 6, 2, 5, 3, dark)                 # receiver
+	_fill(img, 11, 2, 7, 1, steel)               # barrel
+	_fill(img, 11, 3, 5, 1, wood)                # wooden fore-end
+	_fill(img, 11, 4, 5, 1, wood.darkened(0.3))
+	_fill(img, 8, 0, 5, 1, dark)                 # scope
+	_fill(img, 9, 1, 1, 1, dark)
+	_fill(img, 12, 1, 1, 1, dark)
+	_px(img, 8, 5, dark)                         # trigger guard
+	_px(img, 9, 5, dark)
+	_px(img, 9, 4, steel)
+	_fill(img, 6, 2, 5, 1, steel)
+	_outline(img, Color("1c1517"))
+	var tex := ImageTexture.create_from_image(img)
+	_cache["rifle"] = tex
+	return tex
