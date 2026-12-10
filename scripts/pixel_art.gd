@@ -284,7 +284,7 @@ static func _post(img: Image, x: int, y: int, w: int, h: int, c: Color):
 
 # ---------- tilled soil: a path rim around furrowed earth, 30 x 30 art pixels ----------
 static func plot(rim: Color, body: Color) -> ImageTexture:
-	var key := "plot_%s_%s" % [rim.to_html(), body.to_html()]
+	var key := "plot2_%s_%s" % [rim.to_html(), body.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var img := Image.create(30, 30, false, Image.FORMAT_RGBA8)
@@ -293,29 +293,27 @@ static func plot(rim: Color, body: Color) -> ImageTexture:
 			var n := (x * 7 + y * 13 + x * y) % 11   # fixed "random" speckle
 			var inner := x >= 5 and x < 25 and y >= 5 and y < 25
 			if not inner:
+				# the rim is a flat path colour with a few specks, so neighbouring
+				# plots (which overlap by one rim) blend into one path with no lines
 				var c := rim
 				if n == 0:
-					c = rim.lightened(0.18)
+					c = rim.lightened(0.07)
 				elif n == 5:
-					c = rim.darkened(0.15)
-				if x == 0 or y == 0 or x == 29 or y == 29:
-					c = rim.darkened(0.25)
+					c = rim.darkened(0.06)
 				img.set_pixel(x, y, c)
 			else:
 				var c := body
 				var furrow := (y - 5) % 4
 				if furrow == 0:
-					c = body.darkened(0.28)
+					c = body.darkened(0.16)
 				elif furrow == 1:
-					c = body.lightened(0.1)
+					c = body.lightened(0.05)
 				if n == 3:
-					c = c.lightened(0.14)
+					c = c.lightened(0.08)
 				elif n == 8:
-					c = c.darkened(0.12)
+					c = c.darkened(0.07)
 				if x == 5 or y == 5:
-					c = body.darkened(0.4)   # inner edge shadow
-				if x == 24 or y == 24:
-					c = rim.darkened(0.1)
+					c = body.darkened(0.22)   # a thin shadow along the top and left
 				img.set_pixel(x, y, c)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
@@ -751,3 +749,330 @@ static func rifle() -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_cache["rifle"] = tex
 	return tex
+
+# ---------- wooden plank UI: a pixel-art 9-slice, one art pixel = 3 screen pixels ----------
+# base = the plank colour, rim = the edge colour. Corners keep their nails; the middle tiles.
+static func plank(base: Color, rim: Color) -> StyleBoxTexture:
+	var key := "plank_%s_%s" % [base.to_html(), rim.to_html()]
+	if not _cache.has(key):
+		var a := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		_fill(a, 0, 0, 16, 16, rim.darkened(0.55))      # dark outline
+		_fill(a, 1, 1, 14, 14, rim)                      # rim
+		_fill(a, 2, 2, 12, 12, base)                     # plank face
+		_fill(a, 2, 2, 12, 1, base.lightened(0.28))      # lit top edge
+		_fill(a, 2, 2, 1, 12, base.lightened(0.14))
+		_fill(a, 2, 13, 12, 1, base.darkened(0.32))      # shaded bottom edge
+		_fill(a, 13, 2, 1, 12, base.darkened(0.2))
+		_fill(a, 2, 7, 12, 1, base.darkened(0.24))       # board seam (tiles across)
+		_fill(a, 2, 8, 12, 1, base.lightened(0.12))
+		_fill(a, 7, 9, 1, 1, base.darkened(0.15))        # a knot
+		for n in [Vector2i(4, 4), Vector2i(11, 4), Vector2i(4, 11), Vector2i(11, 11)]:
+			_px(a, n.x, n.y, Color("4a4a52"))            # nail heads
+			_px(a, n.x, n.y - 1, Color("9a9aa6"))
+		a.resize(48, 48, Image.INTERPOLATE_NEAREST)
+		_cache[key] = ImageTexture.create_from_image(a)
+	var s := StyleBoxTexture.new()
+	s.texture = _cache[key]
+	s.texture_margin_left = 15.0
+	s.texture_margin_right = 15.0
+	s.texture_margin_top = 15.0
+	s.texture_margin_bottom = 15.0
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.content_margin_left = 12.0
+	s.content_margin_right = 12.0
+	s.content_margin_top = 8.0
+	s.content_margin_bottom = 8.0
+	return s
+
+# ---------- a weathered wooden sign board, painted pixel by pixel ----------
+# Rough planks in mixed greys and browns with ragged, splintered ends, grain streaks, drips,
+# knots, cracks and sun-bleached patches. w x h are art pixels (draw at 3 screen pixels each).
+static func sign_board(w: int, h: int, seed_value := 11) -> ImageTexture:
+	var key := "sign_%d_%d_%d" % [w, h, seed_value]
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var tones := [Color("d99a4a"), Color("e3a859"), Color("cf8f40"), Color("c98838"),
+		Color("e8b068"), Color("d4944a"), Color("c7873f")]   # the same wood as the buttons
+	var gap := Color("7a4418")
+	var y := 3
+	while y < h - 9:
+		var ph := rng.randi_range(14, 23)
+		if y + ph > h - 3:
+			ph = h - 3 - y
+		var tone: Color = tones[rng.randi_range(0, tones.size() - 1)]
+		var left := rng.randi_range(2, 12)
+		var right := w - 1 - rng.randi_range(2, 12)
+		# splintered ends: some rows are cut back a long way. each: [row, length, depth]
+		var notches_l: Array = []
+		var notches_r: Array = []
+		for n in rng.randi_range(1, 3):
+			notches_l.append([rng.randi_range(1, maxi(2, ph - 5)), rng.randi_range(2, 5),
+				rng.randi_range(5, 18)])
+		for n in rng.randi_range(1, 3):
+			notches_r.append([rng.randi_range(1, maxi(2, ph - 5)), rng.randi_range(2, 5),
+				rng.randi_range(5, 18)])
+		var wl := 0
+		var wr := 0
+		for r in ph:
+			wl = clampi(wl + rng.randi_range(-1, 1), -3, 4)    # a wobbly edge
+			wr = clampi(wr + rng.randi_range(-1, 1), -3, 4)
+			var l := left + wl
+			var rr := right - wr
+			for nt in notches_l:
+				if r >= nt[0] and r < nt[0] + nt[1]:
+					l += nt[2]
+			for nt in notches_r:
+				if r >= nt[0] and r < nt[0] + nt[1]:
+					rr -= nt[2]
+			var streak := 0.0
+			var run := 0
+			for x in range(l, rr + 1):
+				if run <= 0:
+					streak = rng.randf_range(-0.13, 0.09)
+					run = rng.randi_range(4, 30)
+				run -= 1
+				var shade := streak
+				if r == 0:
+					shade += 0.16
+				elif r == 1:
+					shade += 0.06
+				elif r >= ph - 2:
+					shade -= 0.18
+				if r == ph - 1:
+					shade -= 0.12
+				if rng.randf() < 0.2:
+					shade += rng.randf_range(-0.07, 0.07)
+				var c: Color = tone.lightened(shade) if shade >= 0.0 else tone.darkened(-shade)
+				img.set_pixel(x, y + r, c)
+		if y + ph < h - 2:   # the dark crack between planks, with a few gaps
+			for x in range(4, w - 4):
+				if rng.randf() < 0.93:
+					img.set_pixel(x, y + ph, gap)
+		y += ph + 1
+	# sun-bleached, dry patches
+	for i in 22:
+		var cx := rng.randi_range(8, w - 9)
+		var cy := rng.randi_range(5, h - 6)
+		var rx := rng.randi_range(5, 18)
+		var ry := rng.randi_range(1, 3)
+		for yy in range(cy - ry, cy + ry + 1):
+			for xx in range(cx - rx, cx + rx + 1):
+				if xx < 0 or yy < 0 or xx >= w or yy >= h:
+					continue
+				var d := pow(float(xx - cx) / rx, 2.0) + pow(float(yy - cy) / ry, 2.0)
+				var px: Color = img.get_pixel(xx, yy)
+				if d <= 1.0 and px.a > 0.0 and px != gap and rng.randf() < 0.55:
+					img.set_pixel(xx, yy, px.lerp(Color("f6dca4"), 0.32))
+	# dark water stains running down
+	for i in 8:
+		var sx := rng.randi_range(10, w - 11)
+		var sy := rng.randi_range(3, h - 20)
+		for s in rng.randi_range(8, 20):
+			var px: Color = img.get_pixel(sx, sy + s)
+			if px.a > 0.0 and px != gap:
+				img.set_pixel(sx, sy + s, px.darkened(0.16))
+	# knots
+	for i in 5:
+		var kx := rng.randi_range(20, w - 21)
+		var ky := rng.randi_range(8, h - 9)
+		for yy in range(-2, 3):
+			for xx in range(-4, 5):
+				var d := pow(xx / 4.0, 2.0) + pow(yy / 2.0, 2.0)
+				var px: Color = img.get_pixel(kx + xx, ky + yy)
+				if d <= 1.0 and px.a > 0.0 and px != gap:
+					img.set_pixel(kx + xx, ky + yy, px.darkened(0.32 if d > 0.35 else 0.1))
+	# cracks
+	for i in 12:
+		var x := rng.randi_range(8, w - 50)
+		var cy := rng.randi_range(5, h - 6)
+		for s in rng.randi_range(14, 46):
+			if rng.randf() < 0.3:
+				cy = clampi(cy + rng.randi_range(-1, 1), 2, h - 3)
+			var px: Color = img.get_pixel(x + s, cy)
+			if px.a > 0.0 and px != gap:
+				img.set_pixel(x + s, cy, px.darkened(0.38))
+	_outline(img, Color("4a230a"))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+# ---------- level 1 farm scenery: a red barn with a silo, and a cow ----------
+static func barn() -> ImageTexture:
+	if _cache.has("barn"):
+		return _cache["barn"]
+	var img := Image.create(54, 40, false, Image.FORMAT_RGBA8)
+	var red := Color("b8372b")
+	var white := Color("f4efe2")
+	var roof := Color("6b4a3a")
+	var silo := Color("b4bec8")
+	var stone := Color("8a8478")
+	# silo with a domed top
+	_fill(img, 42, 6, 10, 34, silo)
+	_fill(img, 42, 6, 2, 34, silo.lightened(0.3))
+	_fill(img, 50, 6, 2, 34, silo.darkened(0.25))
+	for y in range(10, 38, 5):
+		_fill(img, 42, y, 10, 1, silo.darkened(0.2))
+	_fill(img, 43, 3, 8, 3, silo.darkened(0.1))
+	_fill(img, 45, 1, 4, 2, silo.darkened(0.15))
+	_fill(img, 46, 0, 2, 1, silo.darkened(0.3))
+	# gambrel roof, wider row by row, with shingle lines
+	var half := [5, 7, 9, 11, 13, 15, 17, 18, 19, 20]
+	for r in half.size():
+		for x in range(20 - half[r], 20 + half[r]):
+			var c := roof
+			if r % 2 == 1:
+				c = roof.darkened(0.12)
+			if (x + r) % 5 == 0:
+				c = c.darkened(0.2)
+			_px(img, x, r, c)
+		_px(img, 20 - half[r], r, roof.lightened(0.25))
+	_fill(img, 0, 9, 40, 1, white)                  # roof trim
+	# walls with board lines, white corner trim and a stone foundation
+	_fill(img, 0, 10, 40, 30, red)
+	for x in range(2, 40, 4):
+		_fill(img, x, 10, 1, 30, red.darkened(0.18))
+	_fill(img, 0, 10, 1, 30, white)
+	_fill(img, 39, 10, 1, 30, white)
+	_fill(img, 0, 37, 40, 3, stone)
+	for x in range(0, 40, 5):
+		_fill(img, x, 38, 3, 1, stone.darkened(0.2))
+	# hayloft window and the big X-braced door
+	_fill(img, 16, 12, 8, 7, white)
+	_fill(img, 17, 13, 6, 5, Color("2a1c14"))
+	_fill(img, 19, 13, 2, 5, white)
+	_fill(img, 11, 21, 18, 16, white)
+	_fill(img, 12, 22, 16, 15, red.darkened(0.25))
+	for k in 15:
+		_px(img, 12 + k, 22 + k, white)
+		_px(img, 27 - k, 22 + k, white)
+	_fill(img, 19, 22, 2, 15, white)
+	_outline(img, Color("3a1812"))
+	var tex := ImageTexture.create_from_image(img)
+	_cache["barn"] = tex
+	return tex
+
+# a black-and-white cow facing right: 0 / 1 walking, 2 grazing
+static func cow(frame: int) -> ImageTexture:
+	var key := "cow_%d" % frame
+	if _cache.has(key):
+		return _cache[key]
+	var img := Image.create(22, 12, false, Image.FORMAT_RGBA8)
+	var white := Color("f6f2ea")
+	var spot := Color("2b2623")
+	var pink := Color("e8a0a0")
+	var leg := Color("d8d2c6")
+	_fill(img, 4, 3, 11, 5, white)                  # body
+	_fill(img, 5, 2, 9, 1, white)
+	_fill(img, 6, 3, 3, 3, spot)
+	_fill(img, 11, 4, 3, 3, spot)
+	_fill(img, 5, 2, 2, 1, spot)
+	_fill(img, 2, 3, 2, 1, white)                   # tail
+	_px(img, 2, 4, spot)
+	_px(img, 2, 5, spot)
+	if frame == 2:                                  # head down, eating grass
+		_fill(img, 14, 3, 2, 4, white)
+		_fill(img, 15, 6, 4, 4, white)
+		_px(img, 18, 9, pink)
+		_px(img, 19, 9, pink)
+		_px(img, 16, 6, spot)
+		_px(img, 15, 5, spot)
+	else:
+		_fill(img, 14, 2, 4, 4, white)
+		_fill(img, 17, 4, 2, 2, pink)
+		_px(img, 15, 3, spot)
+		_px(img, 14, 1, spot)
+		_px(img, 17, 1, spot)
+	var a := 0 if frame == 0 else 1
+	for lx in [5, 7, 11, 13]:
+		var up := a if (lx == 5 or lx == 13) else 1 - a
+		var lh := 3 if up == 0 else 2
+		_fill(img, lx, 8, 1, lh, leg)
+		_px(img, lx, 8 + lh - 1, spot)
+	_outline(img, Color("2b2623"))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+# ---------- farm vehicles (face right): "tractor" and "truck" (a milk truck), 2 wheel frames ----------
+static func _wheel(img: Image, cx: int, cy: int, r: int, frame: int, tire: Color, hub: Color,
+		spoke: Color):
+	_blob(img, cx, cy, r, tire)
+	_blob(img, cx, cy, maxi(1, r - 2), hub)
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	if frame == 1:
+		dirs = [Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
+	for d in dirs:
+		for k in range(1, maxi(2, r - 1)):
+			_px(img, cx + d.x * k, cy + d.y * k, spoke)
+	_px(img, cx, cy, spoke)
+
+static func vehicle(kind: String, frame: int) -> ImageTexture:
+	var key := "veh_%s_%d" % [kind, frame % 2]
+	if _cache.has(key):
+		return _cache[key]
+	var img: Image
+	if kind == "truck":
+		img = _milk_truck(frame % 2)
+	else:
+		img = _tractor(frame % 2)
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+static func _tractor(frame: int) -> Image:
+	var img := Image.create(36, 24, false, Image.FORMAT_RGBA8)
+	var green := Color("3f8f3a")
+	var dk := green.darkened(0.3)
+	var lt := green.lightened(0.25)
+	var glass := Color("9fd8f0")
+	_fill(img, 16, 10, 17, 7, green)                # hood
+	_fill(img, 16, 10, 17, 1, lt)
+	_fill(img, 16, 16, 17, 1, dk)
+	_fill(img, 32, 11, 2, 6, dk)
+	_fill(img, 33, 12, 1, 4, Color("c8c8d0"))       # grille
+	_fill(img, 25, 5, 2, 6, Color("7a7a86"))        # exhaust pipe
+	_fill(img, 25, 4, 2, 1, Color("2b2b33"))
+	_fill(img, 4, 2, 12, 2, dk)                     # cab roof
+	_fill(img, 4, 4, 12, 9, green)
+	_fill(img, 5, 5, 10, 6, glass)
+	_fill(img, 9, 5, 1, 6, green)
+	_fill(img, 5, 5, 10, 1, glass.lightened(0.4))
+	_fill(img, 4, 4, 1, 9, lt)
+	_fill(img, 4, 13, 13, 3, dk)
+	_wheel(img, 9, 16, 7, frame, Color("26262e"), Color("f2c230"), Color("8a6a10"))
+	_wheel(img, 28, 19, 4, frame, Color("26262e"), Color("f2c230"), Color("8a6a10"))
+	_outline(img, Color("1c2a1a"))
+	return img
+
+static func _milk_truck(frame: int) -> Image:
+	var img := Image.create(56, 26, false, Image.FORMAT_RGBA8)
+	var white := Color("f4f4f0")
+	var blue := Color("3b82c4")
+	_fill(img, 0, 3, 33, 16, white)                 # the tank/box
+	_fill(img, 0, 4, 33, 1, Color("dcdcd6"))
+	_fill(img, 0, 17, 33, 2, Color("c4c4be"))
+	_fill(img, 0, 12, 33, 3, blue)                  # blue stripe
+	_fill(img, 0, 15, 33, 1, blue.darkened(0.3))
+	_fill(img, 15, 5, 4, 2, blue)                   # milk bottle emblem
+	_fill(img, 14, 7, 6, 1, blue)
+	_fill(img, 13, 8, 8, 4, blue)
+	_fill(img, 14, 9, 1, 2, Color("cfe6ff"))
+	_fill(img, 16, 5, 2, 1, white)
+	_fill(img, 1, 6, 2, 4, Color("dcdcd6"))
+	_fill(img, 34, 8, 14, 11, blue)                 # cab
+	_fill(img, 34, 8, 14, 1, blue.lightened(0.3))
+	_fill(img, 38, 10, 9, 5, Color("bfe6fa"))
+	_fill(img, 42, 10, 1, 5, blue)
+	_fill(img, 48, 13, 5, 6, blue)
+	_fill(img, 48, 13, 5, 1, blue.lightened(0.3))
+	_fill(img, 52, 14, 1, 3, Color("f2e18a"))       # headlight
+	_fill(img, 0, 19, 53, 2, Color("3a3f48"))       # chassis
+	_fill(img, 51, 18, 3, 3, Color("9a9aa6"))       # bumper
+	for cx in [7, 23, 41]:
+		_wheel(img, cx, 21, 4, frame, Color("26262e"), Color("b8b8c4"), Color("6a6a76"))
+	_outline(img, Color("1c2230"))
+	return img

@@ -2,6 +2,7 @@ extends Control
 
 const UI := preload("res://scripts/ui_kit.gd")
 const SKY := preload("res://scripts/sky_bg.gd")
+const INPUT_MODE := preload("res://scripts/input_mode.gd")
 const BACK_SCENE := "res://scenes/level_select.tscn"
 
 var rows: Array[Button] = []
@@ -50,6 +51,9 @@ func _ready():
 	back_btn.focus_neighbor_right = NodePath(".")
 	_refresh()
 	rows[0].grab_focus.call_deferred()
+	var mode := INPUT_MODE.new()
+	mode.default_focus = func(): rows[0].grab_focus()
+	add_child(mode)
 
 func _process(delta):
 	if msg_time > 0.0:

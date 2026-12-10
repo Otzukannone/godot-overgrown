@@ -3,6 +3,8 @@ extends Control
 const UI := preload("res://scripts/ui_kit.gd")
 const SKY := preload("res://scripts/sky_bg.gd")
 const ICONS := preload("res://scripts/icons.gd")
+const PIXEL_ART := preload("res://scripts/pixel_art.gd")
+const INPUT_MODE := preload("res://scripts/input_mode.gd")
 const LEVEL_SELECT := "res://scenes/level_select.tscn"
 
 var current := "menu"
@@ -43,6 +45,16 @@ func _ready():
 	toast.visible = false
 	add_child(toast)
 	show_screen("menu")
+	var mode := INPUT_MODE.new()
+	mode.default_focus = _focus_for_keys
+	add_child(mode)
+
+# the arrow keys came back after the mouse: light up something
+func _focus_for_keys():
+	if dialog.visible:
+		dialog_yes.grab_focus()
+	else:
+		_focus_default()
 
 func _process(delta):
 	if toast_time > 0.0:
@@ -88,24 +100,17 @@ func _build_menu():
 		c.queue_free()
 	menu_buttons.clear()
 
-	var board := Panel.new()
-	board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 24))
-	UI.place(board, 290, 40, 700, 310)
+	# the title board: a worn, weathered wooden sign painted in pixel art
+	var board := TextureRect.new()
+	board.texture = PIXEL_ART.sign_board(234, 104, 11)
+	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	board.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	board.stretch_mode = TextureRect.STRETCH_SCALE
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(board, 289, 40, 702, 312)
 	root.add_child(board)
-	var inner := Panel.new()
-	inner.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Color(0, 0, 0, 0), 0, 14, false))
-	UI.place(inner, 308, 58, 664, 274)
-	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(inner)
-	for k in range(1, 5):
-		var line := ColorRect.new()
-		line.color = Color(0.48, 0.23, 0.06, 0.3)
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.place(line, 308, 58 + k * 274.0 / 5.0, 664, 2)
-		root.add_child(line)
 	for t in [["FARM", 48.0], ["RUSH", 178.0]]:
-		var l := UI.label(t[0], 108, Color("e8872b"), 18, UI.BOARD_DARK)
+		var l := UI.label(t[0], 108, Color("fff7c2"), 16, Color("5a2a0a"))
 		UI.place(l, 290, t[1], 700, 130)
 		root.add_child(l)
 
@@ -125,7 +130,7 @@ func _build_menu():
 		UI.style_button(b)
 		UI.place(b, x0 + i * (bw + gap), 450, bw, bh)
 		UI.grab_on_hover(b)
-		UI.lift_on_focus(b)
+		UI.lift_on_focus(b, 10.0, 0.07)   # rises and leans right
 		b.pressed.connect(_menu_action.bind(items[i][0]))
 		root.add_child(b)
 		var l := UI.label(items[i][0], 30, Color.WHITE, 6, UI.WOOD_DARK)
@@ -333,7 +338,7 @@ func _build_dialog():
 	dialog.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var board := Panel.new()
-	board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 20))
+	board.add_theme_stylebox_override("panel", UI.plank_panel())
 	UI.place(board, 380, 230, 520, 260)
 	dialog.add_child(board)
 	var inner := Panel.new()

@@ -10,7 +10,7 @@ const RIFLE_RELOAD := 5.0      # seconds between shots
 const AIM_CONE_DEG := 40.0     # a bird must be this close to straight ahead
 const AIM_RANGE := 620.0
 
-@export var speed := 220.0
+@export var speed := 170.0
 @export var reach := 70.0
 var bag: Array[String] = []   # crop ids, e.g. ["tomato", "corn"]
 var max_bag := 4

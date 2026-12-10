@@ -1,6 +1,7 @@
 extends Node
 
 const PIXEL_FX := preload("res://scripts/pixel_fx.gd")
+const UI_FONT := "res://fonts/PixelifySans.ttf"
 const SLOT_COUNT := 3
 const PAN_EXTRA := 200.0   # extra sky above the map that the camera can look up at
 # No field may be bigger than this, whatever a level asks for.
@@ -19,24 +20,24 @@ const OPTIONS_PATH := "user://options.json"
 #   "layout": ["##..##", ".####."] -> draw the field yourself: # = plot, . = empty
 const LEVELS := [
 	{"name": "Overgrown Lands", "theme": "green", "weather": "sunny",
-		"weather_plan": [[0, "sunny"], [22, "cloudy"], [34, "sunny"]],
-		"time": 45.0, "target": 60, "grow": 8.0, "cols": 3, "rows": 3},
+		"weather_plan": [[0, "sunny"], [70, "cloudy"], [110, "sunny"]],
+		"time": 150.0, "target": 140, "grow": 12.0, "cols": 3, "rows": 3},
 	{"name": "Island", "theme": "island", "weather": "cloudy",
-		"weather_plan": [[0, "cloudy"], [15, "light_rain"], [35, "rain"]],
-		"time": 60.0, "target": 100, "grow": 10.0, "cols": 6, "rows": 4,
+		"weather_plan": [[0, "cloudy"], [50, "light_rain"], [120, "rain"]],
+		"time": 210.0, "target": 245, "grow": 15.0, "cols": 6, "rows": 4,
 		"scatter": 0.35, "seed": 3,
-		"hostiles": {"kind": "gull", "first": 12.0, "every": 16.0, "flock": 2}},
+		"hostiles": {"kind": "gull", "first": 25.0, "every": 26.0, "flock": 2}},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
-		"weather_plan": [[0, "sunny"], [12, "dry"]],
-		"time": 60.0, "target": 140, "grow": 12.0, "cols": 10, "rows": 5,
+		"weather_plan": [[0, "sunny"], [45, "dry"]],
+		"time": 240.0, "target": 390, "grow": 18.0, "cols": 10, "rows": 5,
 		"scatter": 0.35, "seed": 7},
 	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
-		"weather_plan": [[0, "cloudy"], [10, "snow"]],
-		"time": 70.0, "target": 160, "grow": 13.0, "cols": 14, "rows": 6,
+		"weather_plan": [[0, "cloudy"], [35, "snow"]],
+		"time": 300.0, "target": 480, "grow": 19.0, "cols": 14, "rows": 6,
 		"scatter": 0.35, "seed": 11},
 	{"name": "Battleground", "theme": "battle", "weather": "storm",
-		"weather_plan": [[0, "cloudy"], [25, "storm"]],
-		"time": 75.0, "target": 200, "grow": 14.0, "cols": 18, "rows": 6,
+		"weather_plan": [[0, "cloudy"], [90, "storm"]],
+		"time": 355.0, "target": 665, "grow": 20.0, "cols": 18, "rows": 6,
 		"scatter": 0.4, "seed": 5},
 ]
 
@@ -136,7 +137,7 @@ const SHOP := [
 	{"id": "melon", "name": "Melon Seeds (key 3)", "base": 250, "limit": 1},
 	{"id": "drink", "name": "Energy Drink (+12% speed, next level)", "base": 35, "limit": 1,
 		"kind": "level"},
-	{"id": "time", "name": "Head Start (+10s, next level)", "base": 50, "limit": 1,
+	{"id": "time", "name": "Head Start (+20s, next level)", "base": 50, "limit": 1,
 		"kind": "level"},
 ]
 
@@ -148,7 +149,7 @@ const GROCER := [
 	{"id": "shoes", "name": "Sprint Tonic (+15% speed)", "price": 40, "once": true},
 	{"id": "fert", "name": "Miracle Mix (+25% growth)", "price": 50, "once": true},
 	{"id": "bag", "name": "Big Basket (+2 bag slots)", "price": 35, "once": true},
-	{"id": "time", "name": "Extra Time (+10s)", "price": 60, "once": true},
+	{"id": "time", "name": "Extra Time (+20s)", "price": 60, "once": true},
 ]
 
 var current_level := 0
@@ -165,6 +166,19 @@ func _ready():
 	load_options()
 	apply_options()
 	add_child(PIXEL_FX.new())   # blocky look for everything
+	_use_pixel_font()
+
+# One pixel font for every label and button, drawn without smoothing.
+func _use_pixel_font():
+	if not ResourceLoader.exists(UI_FONT):
+		return   # font file not added yet: keep Godot's default
+	var font := load(UI_FONT) as FontFile
+	if font == null:
+		return
+	font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	font.hinting = TextServer.HINTING_NONE
+	ThemeDB.fallback_font = font
 
 func stars_for(coins: int, target: int) -> int:
 	if coins >= target * 1.5:

@@ -2,6 +2,7 @@ extends Control
 
 const UI := preload("res://scripts/ui_kit.gd")
 const SKY := preload("res://scripts/sky_bg.gd")
+const INPUT_MODE := preload("res://scripts/input_mode.gd")
 const ICONS := preload("res://scripts/icons.gd")
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const LEVEL_SCENE := "res://scenes/level_test.tscn"
@@ -66,6 +67,9 @@ func _ready():
 	var start := Game.first_open_level()
 	buttons[start].grab_focus.call_deferred()
 	_select(start)
+	var mode := INPUT_MODE.new()
+	mode.default_focus = func(): buttons[Game.first_open_level()].grab_focus()
+	add_child(mode)
 
 func _process(delta):
 	if toast_time > 0.0:
@@ -90,10 +94,10 @@ func _make_level_button(i: int):
 	var b := Button.new()
 	UI.place(b, p.x - 56.0, p.y - 56.0, 112, 112)
 	b.pivot_offset = Vector2(56, 56)
-	b.add_theme_stylebox_override("normal", UI.box(col, Color.WHITE, 5, 56))
-	b.add_theme_stylebox_override("hover", UI.box(col.lightened(0.15), UI.CREAM, 7, 56))
-	b.add_theme_stylebox_override("pressed", UI.box(col.lightened(0.15), UI.CREAM, 7, 56))
-	b.add_theme_stylebox_override("focus", UI.box(col.lightened(0.15), UI.CREAM, 7, 56, false))
+	b.add_theme_stylebox_override("normal", UI.round_box(col, Color.WHITE, 5, 56))
+	b.add_theme_stylebox_override("hover", UI.round_box(col.lightened(0.15), UI.CREAM, 7, 56))
+	b.add_theme_stylebox_override("pressed", UI.round_box(col.lightened(0.15), UI.CREAM, 7, 56))
+	b.add_theme_stylebox_override("focus", UI.round_box(col.lightened(0.15), UI.CREAM, 7, 56, false))
 	b.add_theme_font_size_override("font_size", 56)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(c, Color.WHITE)
@@ -120,8 +124,10 @@ func _select(i: int):
 		buttons[k].create_tween().tween_property(buttons[k], "scale", target, 0.08)
 	var d: Dictionary = Game.LEVELS[i]
 	info_title.text = "Level %d: %s" % [i + 1, d.get("name", "")]
-	info_sub.text = "Target %d coins  |  %ds  |  %s  |  %d x %d plots" % [
-		d.target, int(d.time), Game.forecast(d), int(d.get("cols", 3)), int(d.get("rows", 3))]
+	var secs := int(d.time)
+	info_sub.text = "Target %d coins  |  %d:%02d  |  %s  |  %d x %d plots" % [
+		d.target, secs / 60, secs % 60, Game.forecast(d), int(d.get("cols", 3)),
+		int(d.get("rows", 3))]
 
 func _pick(i: int):
 	if not Game.unlocked(i):

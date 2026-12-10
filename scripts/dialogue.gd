@@ -109,10 +109,6 @@ func _ready():
 	UI.place(arrow, 0, 0, 64, 64)
 	next_btn.add_child(arrow)
 
-	var hint := UI.label("Enter / E / click = next     Esc = skip", 18, Color("7a4a1a"))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	UI.place(hint, 120, 654, 600, 26)
-	holder.add_child(hint)
 
 # Draws the speaker at a low resolution and stretches it with nearest filtering, so the
 # familiar figure keeps its shape but is built from big square pixels (`px` screen pixels

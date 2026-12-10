@@ -328,7 +328,7 @@ func _setup_systems(data: Dictionary):
 	_apply_plan()
 	ab = Game.take_boosts()
 	if ab.get("time", false):
-		time_left += 10.0
+		time_left += 20.0
 	var p = $Player
 	p.seed_id = Game.seed_id
 	p.message.connect(show_toast)
@@ -579,7 +579,7 @@ func buy_grocer(i: int) -> String:
 		Game.money -= int(item.price)
 		lb[id] = true
 		if id == "time":
-			time_left += 10.0
+			time_left += 20.0
 	Game.save_game()
 	_refresh_stats()
 	return msg

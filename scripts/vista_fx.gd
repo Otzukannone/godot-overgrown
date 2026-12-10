@@ -90,14 +90,92 @@ func _back_green():
 		_cloud(Vector2(_drift(i, 6.0 + i * 2.0, 230.0), 26.0 + (i * 37) % 70), 0.8 + (i % 3) * 0.25)
 	_ridge(120, 14, 0.004, 0.0, Color("7cc48a"), BASE_H)
 	_ridge(150, 10, 0.006, 2.0, Color("4fa05a"), BASE_H)
+	_farm()
+
+# Level 1's farmyard: a red barn and silo in a clearing, with cows wandering and grazing.
+func _clearings() -> Array:
+	return [[size.x * 0.30, 215.0], [size.x * 0.72, 170.0]]   # [centre x, half width]
+
+func _in_clearing(x: float) -> bool:
+	for c in _clearings():
+		if absf(x - float(c[0])) < float(c[1]):
+			return true
+	return false
+
+func _farm():
+	var s: float = PIXEL_ART.PX_BIG
+	var barn: Texture2D = PIXEL_ART.barn()
+	var bx: float = _clearings()[0][0]
+	var bw := barn.get_width() * s
+	var bh := barn.get_height() * s
+	draw_texture_rect(barn, Rect2(roundf((bx - bw / 2.0) / s) * s, 181.0 - bh, bw, bh), false)
+	# cows: home spots, each one drifts left and right and stops to graze at the turns
+	var homes := [bx + 140.0, bx - 150.0, bx + 20.0, size.x * 0.72 - 50.0, size.x * 0.72 + 70.0]
+	for i in homes.size():
+		var ph := t * 0.16 + i * 2.1
+		var vel := cos(ph)
+		var x: float = float(homes[i]) + sin(ph) * 60.0
+		var frame := 2 if absf(vel) < 0.3 else int(t * 2.2 + i) % 2
+		var tex: Texture2D = PIXEL_ART.cow(frame)
+		var w := tex.get_width() * s
+		var h := tex.get_height() * s
+		var gy := 183.0 + (i % 3) * 2.0
+		var left := roundf((x - w / 2.0) / s) * s
+		if vel >= 0.0:
+			draw_texture_rect(tex, Rect2(left, gy - h, w, h), false)
+		else:
+			draw_texture_rect(tex, Rect2(left + w, gy - h, -w, h), false)   # flipped: walking left
 
 func _front_green():
 	var i := 0
 	var x := 60.0
 	while x < size.x + 100.0:
-		_tree(x, 188.0, i)
+		if not _in_clearing(x):
+			_tree(x, 188.0, i)
 		x += 150.0 + (i * 37) % 60
 		i += 1
+	_traffic()
+
+# A tractor and a milk truck drive along the edge of the field now and then, each one on
+# its own schedule (they wait between passes), in opposite directions.
+func _traffic():
+	_vehicle("tractor", 50.0, 34.0, 1, 4.0)
+	_vehicle("truck", 100.0, 52.0, -1, 21.0)
+
+func _vehicle(kind: String, speed: float, gap: float, dir: int, offset: float):
+	var s: float = PIXEL_ART.PX_BIG
+	var first: Texture2D = PIXEL_ART.vehicle(kind, 0)
+	var w := first.get_width() * s
+	var run := size.x + w * 2.0
+	var cycle := run / speed + gap
+	var travelled := fposmod(t + offset, cycle) * speed
+	if travelled > run:
+		return
+	var left := (-w + travelled) if dir > 0 else (size.x + w - travelled - w)
+	left = roundf(left / s) * s
+	var frame := int(t * speed / 7.0) % 2
+	var tex: Texture2D = PIXEL_ART.vehicle(kind, frame)
+	var h := tex.get_height() * s
+	var rumble := s if kind == "tractor" and int(t * 9.0) % 2 == 0 else 0.0
+	var top := 179.0 - h + rumble
+	if dir > 0:
+		draw_texture_rect(tex, Rect2(left, top, w, h), false)
+	else:
+		draw_texture_rect(tex, Rect2(left + w, top, -w, h), false)   # flipped: driving left
+	# a trail of dust behind the wheels, and exhaust puffs from the tractor's pipe
+	for k in 4:
+		var age := fposmod(t * 1.3 + k * 0.25, 1.0)
+		var behind := -dir * (age * 44.0 + 8.0)
+		var dx := left + (w if dir < 0 else 0.0) + behind
+		draw_rect(Rect2(roundf(dx / s) * s, roundf((176.0 - age * 10.0) / s) * s, s * 2.0, s * 2.0),
+			Color(0.82, 0.7, 0.5, 0.55 * (1.0 - age)))
+	if kind == "tractor":
+		for k in 4:
+			var age := fposmod(t * 1.1 + k * 0.25, 1.0)
+			var pipe := left + (26.0 * s if dir > 0 else w - 27.0 * s)
+			var px := pipe - dir * age * 26.0
+			draw_rect(Rect2(roundf(px / s) * s, roundf((top + 3.0 * s - age * 30.0) / s) * s,
+				s * (1.0 + age), s * (1.0 + age)), Color(0.35, 0.35, 0.38, 0.7 * (1.0 - age)))
 
 # ---------- island ----------
 func _back_island():
