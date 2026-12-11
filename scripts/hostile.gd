@@ -1,5 +1,5 @@
 extends Node2D
-# A seagull. It flies to a planted plot, lands and eats the crop in a few seconds.
+# A seagull (or a crow, on the dry lands). It flies to a planted plot, lands and eats the crop in a few seconds.
 # A blank rifle shot (F, facing it) shoos it away before it finishes. level.gd spawns these.
 
 enum State { FLY_IN, EAT, FLEE }
@@ -11,6 +11,7 @@ const EAT_TIME := 4.5
 const SCARE_DIST := 90.0     # walk this close and a bird flies off by itself
 
 var level
+var kind := "gull"
 var plot
 var state := State.FLY_IN
 var eat_left := EAT_TIME
@@ -19,9 +20,10 @@ var t := 0.0
 var feathers: Array = []   # each: [position, velocity, life left]
 var art: Sprite2D
 
-func setup(level_node, target_plot):
+func setup(level_node, target_plot, bird_kind := "gull"):
 	level = level_node
 	plot = target_plot
+	kind = bird_kind
 
 func _ready():
 	add_to_group("hostile")
@@ -29,7 +31,7 @@ func _ready():
 	art = Sprite2D.new()
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art.scale = Vector2.ONE * PIXEL_ART.PX
-	art.texture = PIXEL_ART.gull(0)
+	art.texture = PIXEL_ART.gull(0, kind)
 	add_child(art)
 
 func _exit_tree():
@@ -55,7 +57,7 @@ func _flee(dir: Vector2):
 	z_index = 30
 
 func _set_frame(frame: int):
-	art.texture = PIXEL_ART.gull(frame)
+	art.texture = PIXEL_ART.gull(frame, kind)
 	var px: float = PIXEL_ART.PX
 	art.position = Vector2(0, -art.texture.get_height() * px / 2.0)
 
@@ -101,7 +103,7 @@ func _eat(delta: float):
 		return
 	if eat_left <= 0.0:
 		plot.eat()
-		level.show_toast("A gull ate a crop!")
+		level.show_toast("A %s ate a crop!" % kind)
 		_flee(Vector2(1.0 if randf() < 0.5 else -1.0, -0.6))
 
 func _flee_step(delta: float):

@@ -140,10 +140,10 @@ func play(speaker: Dictionary, new_lines: Array, _theme_id := "", item := ""):
 		who.bearded = bool(speaker.get("bearded", true))
 		who.queue_redraw()
 	name_label.text = str(speaker.get("name", ""))
-	item_card.visible = item == "rifle"
+	item_card.visible = item == "rifle" or item == "revolver"
 	if item_card.visible:
-		item_name.text = "BLANK RIFLE"
-		item_tex.texture = PIXEL_ART.rifle()
+		item_name.text = "BLANK REVOLVER" if item == "revolver" else "BLANK RIFLE"
+		item_tex.texture = PIXEL_ART.revolver() if item == "revolver" else PIXEL_ART.rifle()
 		item_hint.text = "Press F to fire\nReloads in 5 seconds"
 		item_card.scale = Vector2(0.2, 0.2)
 		create_tween().tween_property(item_card, "scale", Vector2.ONE, 0.45) \

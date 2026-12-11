@@ -4,16 +4,23 @@ signal delivered(value)       # coins for everything in the bag
 signal message(text)          # short hint for the HUD
 signal bag_changed
 signal grocer_requested
-signal shot_fired
+signal shot_fired(power)
 
 const PIXEL_ART := preload("res://scripts/pixel_art.gd")
 const RIFLE_RELOAD := 5.0      # seconds between shots
 const AIM_CONE_DEG := 40.0     # a bird must be this close to straight ahead
 const SWAY_RANGE := 230.0      # plants this close lean away from the blast
 const AIM_RANGE := 1300.0      # the blast carries far; birds also flee if you just walk up
-const RAISE_T := 0.4           # seconds to bring the rifle up (you stand still, then it fires)
-const HOLSTER_T := 0.45        # seconds to lower it again (you can walk meanwhile)
 const EJECT_AT := 0.12         # the empty shell pops out this far into the holstering
+# raise = seconds to draw (you stand still, then it fires), holster = seconds to put it away
+# (you can walk meanwhile), muzzle = how far in front of you the smoke starts, puffs = size of
+# the smoke cloud, power = shake and blast strength, hip / aim = where the gun is drawn
+const WEAPONS := {
+	"rifle": {"raise": 0.4, "holster": 0.45, "muzzle": 62.0, "puffs": 38, "speed": 330.0,
+		"power": 1.0, "hip": Vector2(10, -10), "aim": Vector2(30, -26), "brass": false},
+	"revolver": {"raise": 0.3, "holster": 0.4, "muzzle": 44.0, "puffs": 22, "speed": 230.0,
+		"power": 0.6, "hip": Vector2(10, -8), "aim": Vector2(26, -24), "brass": true},
+}
 const R_IDLE := 0
 const R_RAISE := 1
 const R_HOLSTER := 2
@@ -29,6 +36,7 @@ var bounds := Rect2()         # set by level.gd
 var art: Sprite2D
 var walk_time := 0.0
 var has_rifle := false
+var weapon := "rifle"          # "rifle" or "revolver"
 var reload_left := 0.0
 var facing := Vector2.RIGHT    # the way we last walked
 var side := 1.0                # which way the sprite looks (1 right, -1 left)
@@ -62,8 +70,10 @@ func _ready():
 func set_character(theme_id: String):
 	art.texture = PIXEL_ART.player(theme_id)
 
-func set_rifle(on: bool):
+func set_rifle(on: bool, kind := "rifle"):
 	has_rifle = on
+	weapon = kind
+	rifle_art.texture = PIXEL_ART.revolver() if kind == "revolver" else PIXEL_ART.rifle()
 	rstate = R_IDLE
 	rifle_art.visible = false
 
@@ -140,7 +150,7 @@ func _start_fire():
 func _step_rifle(delta: float):
 	if rstate == R_RAISE:
 		rtime += delta
-		if rtime >= RAISE_T:
+		if rtime >= float(WEAPONS[weapon]["raise"]):
 			_fire()
 			rstate = R_HOLSTER
 			rtime = 0.0
@@ -150,7 +160,7 @@ func _step_rifle(delta: float):
 		if not ejected and rtime >= EJECT_AT:
 			ejected = true
 			_eject_shell()
-		if rtime >= HOLSTER_T:
+		if rtime >= float(WEAPONS[weapon]["holster"]):
 			rstate = R_IDLE
 
 # The rifle swings up from the hip to the shoulder, kicks when it fires, then drops back.
@@ -163,12 +173,15 @@ func _pose_rifle(bob: float):
 	var up := 1.0
 	var kick := 0.0
 	if rstate == R_RAISE:
-		up = smoothstep(0.0, 1.0, rtime / RAISE_T)
+		up = smoothstep(0.0, 1.0, rtime / float(WEAPONS[weapon]["raise"]))
 	else:
-		up = 1.0 - smoothstep(0.0, 1.0, rtime / HOLSTER_T)
+		up = 1.0 - smoothstep(0.0, 1.0, rtime / float(WEAPONS[weapon]["holster"]))
 		kick = maxf(0.0, 1.0 - rtime / 0.14) * 0.3
-	var hip := Vector2(side * 10.0, -10.0)
-	var aim := Vector2(side * 30.0, -26.0)
+	var w: Dictionary = WEAPONS[weapon]
+	var hip: Vector2 = w["hip"]
+	var aim: Vector2 = w["aim"]
+	hip.x *= side
+	aim.x *= side
 	rifle_art.position = hip.lerp(aim, up) + Vector2(0.0, bob)
 	rifle_art.rotation = side * ((1.0 - up) * 1.45 - kick)
 
@@ -176,7 +189,8 @@ func _pose_rifle(bob: float):
 func _eject_shell():
 	shells.append({"p": global_position + Vector2(side * 12.0, 0.0), "h": 26.0,
 		"vx": -side * randf_range(30.0, 70.0), "vy": randf_range(-14.0, 14.0),
-		"vh": randf_range(150.0, 210.0), "age": 0.0, "rest": false, "bounces": 0})
+		"vh": randf_range(150.0, 210.0), "age": 0.0, "rest": false, "bounces": 0,
+		"brass": bool(WEAPONS[weapon]["brass"])})
 	queue_redraw()
 
 func _step_shells(delta: float):
@@ -207,7 +221,7 @@ func _fire():
 	reload_left = RIFLE_RELOAD
 	flash_t = 0.14
 	_puff_smoke()
-	shot_fired.emit()
+	shot_fired.emit(float(WEAPONS[weapon]["power"]))
 	var muzzle := global_position + Vector2(0, -26)
 	var scared := 0
 	for g in get_tree().get_nodes_in_group("hostile"):
@@ -228,21 +242,23 @@ func _fire():
 # A big blackpowder-style plume: a thick white-grey cloud that blasts forward, rolls
 # upward and lingers for a couple of seconds.
 func _puff_smoke():
-	var tip := global_position + Vector2(side * 64.0, -26.0)
-	for i in 38:
+	var w: Dictionary = WEAPONS[weapon]
+	var tip := global_position + Vector2(side * (float(w["muzzle"]) + 2.0), (w["aim"] as Vector2).y)
+	for i in int(w["puffs"]):
 		var spread := randf_range(-0.55, 0.55)
-		var speed := randf_range(40.0, 330.0)
+		var speed := randf_range(40.0, float(w["speed"]))
 		var v := Vector2(side * speed * cos(spread), speed * sin(spread) - randf_range(0.0, 40.0))
 		var life := randf_range(1.1, 2.4)
 		smoke.append([tip + Vector2(randf_range(-8.0, 8.0), randf_range(-8.0, 8.0)), v, life, life,
 			randf_range(2.0, 4.0)])
 	# the plants right next to the gun are blown away from it
+	var sway_range := SWAY_RANGE * (0.6 + 0.4 * float(w["power"]))
 	for p in get_tree().get_nodes_in_group("plots"):
 		if not p.has_crop():
 			continue
 		var d: float = p.global_position.distance_to(tip)
-		if d < SWAY_RANGE:
-			p.sway(side, 0.55 * (1.0 - d / SWAY_RANGE) + 0.1)
+		if d < sway_range:
+			p.sway(side, 0.55 * (1.0 - d / sway_range) + 0.1)
 
 func _draw():
 	var px := float(PIXEL_ART.PX_BIG)
@@ -267,12 +283,14 @@ func _draw():
 				Color(col.r - 0.1, col.g - 0.1, col.b - 0.1, col.a * 0.6))   # a darker core
 	if flash_t <= 0.0:
 		return
-	var x := side * 62.0
+	var wp: Dictionary = WEAPONS[weapon]
+	var x := side * float(wp["muzzle"])
+	var gun_y: float = (wp["aim"] as Vector2).y
 	var rects := [Rect2(0, -3, 4, 1), Rect2(1, -4, 3, 3), Rect2(4, -2, 4, 1), Rect2(0, 0, 3, 1),
 		Rect2(2, -6, 1, 2), Rect2(2, 1, 1, 2), Rect2(5, -3, 2, 3)]
 	for r in rects:
 		var rr := Rect2(x + (r.position.x * px if side > 0 else -r.position.x * px - r.size.x * px),
-			-26.0 + r.position.y * px, r.size.x * px, r.size.y * px)
+			gun_y + r.position.y * px, r.size.x * px, r.size.y * px)
 		draw_rect(rr, Color("fff2a0") if r.position.x < 3.0 else Color("ff9a2a"))
 
 func _draw_shell(sh: Dictionary, px: float):
@@ -287,17 +305,22 @@ func _draw_shell(sh: Dictionary, px: float):
 	var flat := true
 	if not sh["rest"]:
 		flat = int(age * 14.0) % 2 == 0       # it tumbles: flat, upright, flat...
-	var w := 14.0 if flat else 8.0
-	var t := 8.0 if flat else 14.0
-	draw_rect(Rect2(c.x - w / 2.0, c.y - t / 2.0, w, t), Color("3a0f0f", fade))
+	var brass: bool = sh["brass"]
+	var w := (14.0 if flat else 8.0) if not brass else (9.0 if flat else 6.0)
+	var t := (8.0 if flat else 14.0) if not brass else (6.0 if flat else 9.0)
+	var edge := Color("3a2a0a", fade) if brass else Color("3a0f0f", fade)
+	var main := Color("d9a62a", fade) if brass else Color("d3281e", fade)
+	var shine := Color("f6df7a", fade) if brass else Color("f0594a", fade)
+	var cap := Color("a8741a", fade) if brass else Color("e0aa2c", fade)
+	draw_rect(Rect2(c.x - w / 2.0, c.y - t / 2.0, w, t), edge)
 	var body := Rect2(c.x - w / 2.0 + 1.0, c.y - t / 2.0 + 1.0, w - 2.0, t - 2.0)
-	draw_rect(body, Color("d3281e", fade))
+	draw_rect(body, main)
 	if flat:
-		draw_rect(Rect2(body.position.x, body.position.y, body.size.x, 2.0), Color("f0594a", fade))
-		draw_rect(Rect2(body.end.x - 4.0, body.position.y, 4.0, body.size.y), Color("e0aa2c", fade))
+		draw_rect(Rect2(body.position.x, body.position.y, body.size.x, 2.0), shine)
+		draw_rect(Rect2(body.end.x - 3.0, body.position.y, 3.0, body.size.y), cap)
 	else:
-		draw_rect(Rect2(body.position.x, body.position.y, 2.0, body.size.y), Color("f0594a", fade))
-		draw_rect(Rect2(body.position.x, body.end.y - 4.0, body.size.x, 4.0), Color("e0aa2c", fade))
+		draw_rect(Rect2(body.position.x, body.position.y, 2.0, body.size.y), shine)
+		draw_rect(Rect2(body.position.x, body.end.y - 3.0, body.size.x, 3.0), cap)
 
 func _pick_seed(id: String):
 	if id != "tomato" and int(Game.upgrades.get(id, 0)) < 1:

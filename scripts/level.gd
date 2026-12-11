@@ -253,12 +253,13 @@ func _spawn_hostiles() -> float:
 		var target = options[i]
 		claimed[target] = true
 		var gull = GULL.new()
-		gull.setup(self, target)
+		gull.setup(self, target, str(hostile_cfg.get("kind", "gull")))
 		add_child(gull)
 		var side := -1.0 if randf() < 0.5 else 1.0
 		gull.global_position = target.global_position + Vector2(
 			side * randf_range(800.0, 1000.0), -randf_range(380.0, 520.0))
-	show_toast("Seagulls! Press F to scare them off")
+	show_toast("%s! Press F to scare them off" %
+		("Crows" if hostile_cfg.get("kind", "gull") == "crow" else "Seagulls"))
 	return float(hostile_cfg.get("every", 16.0)) * randf_range(0.8, 1.2)
 
 func _on_delivered(value):
@@ -334,10 +335,10 @@ func _setup_systems(data: Dictionary):
 	p.message.connect(show_toast)
 	p.bag_changed.connect(_update_hud)
 	p.grocer_requested.connect(_open_grocer)
-	p.shot_fired.connect(func(): cam.shake(12.0, 0.3))
+	p.shot_fired.connect(func(power: float): cam.shake(12.0 * power, 0.3))
 	hostile_cfg = data.get("hostiles", {})
 	if not hostile_cfg.is_empty():
-		p.set_rifle(true)
+		p.set_rifle(true, str(hostile_cfg.get("weapon", "rifle")))
 		hostile_timer = float(hostile_cfg.get("first", 15.0))
 
 	var tint_layer := CanvasLayer.new()
@@ -638,7 +639,7 @@ func _on_dialogue_finished():
 	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
 	if talk_kind == "intro" and d.has("gear") and not gear_shown:
 		gear_shown = true
-		dialogue.play(d, d.gear, theme_id, "rifle")
+		dialogue.play(d, d.gear, theme_id, str(d.get("gear_item", "rifle")))
 		return
 	cam.look_up(false)
 	await get_tree().create_timer(0.7).timeout
@@ -650,7 +651,7 @@ func _after_talk():
 	if talk_kind == "intro":
 		$Player.frozen = false
 		if gear_shown:
-			show_toast("Rifle ready! Press F to fire")
+			show_toast("Ready! Press F to fire")
 	else:
 		_show_end_menu()
 

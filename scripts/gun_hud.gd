@@ -20,8 +20,9 @@ func _draw():
 	draw_rect(Rect2(0, 0, size.x, size.y), ink)
 	draw_rect(Rect2(4, 4, size.x - 8, size.y - 8), Color("4a3322"))
 	draw_rect(Rect2(4, 4, size.x - 8, size.y - 8), gold, false, 3.0)
-	var tex: Texture2D = PIXEL_ART.rifle()
-	draw_texture_rect(tex, Rect2(14, 22, tex.get_width() * 4, tex.get_height() * 4), false)
+	var tex: Texture2D = PIXEL_ART.revolver() if player and player.weapon == "revolver" \
+		else PIXEL_ART.rifle()
+	draw_texture_rect(tex, Rect2(14, 38 - tex.get_height() * 2, tex.get_width() * 4, tex.get_height() * 4), false)
 	draw_rect(Rect2(172, 14, 44, 44), ink)       # the F key cap
 	draw_rect(Rect2(175, 17, 38, 38), gold)
 	var font := ThemeDB.fallback_font

@@ -683,14 +683,26 @@ static func _line(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color):
 		var f := float(i) / float(maxi(steps, 1))
 		_px(img, roundi(lerpf(x0, x1, f)), roundi(lerpf(y0, y1, f)), c)
 
-static func gull(frame: int) -> ImageTexture:
-	var key := "gull_%d" % frame
+static func gull(frame: int, kind := "gull") -> ImageTexture:
+	var key := "%s_%d" % [kind, frame]
 	if _cache.has(key):
 		return _cache[key]
 	var img := Image.create(20, 14, false, Image.FORMAT_RGBA8)
 	var white := Color("f6f6f2")
 	var gray := Color("8d96a3")
 	var beak := Color("f2b21f")
+	var legs := Color("f08a2a")
+	var eye := Color("1c1517")
+	var edge := Color("2b2b33")
+	var sheen := white
+	if kind == "crow":           # same bird, black feathers, dark beak, pale eye
+		white = Color("2f2f3b")
+		gray = Color("1d1d27")
+		beak = Color("5a5a66")
+		legs = Color("4a4a55")
+		eye = Color("e8e8f0")
+		edge = Color("0c0c12")
+		sheen = Color("4d4d63")
 	var peck := frame == 3
 	_fill(img, 4, 6, 10, 4, white)               # body
 	_fill(img, 5, 5, 8, 1, white)
@@ -700,7 +712,10 @@ static func gull(frame: int) -> ImageTexture:
 	var hx := 14 if not peck else 14
 	_fill(img, hx, hy, 3, 3, white)
 	_fill(img, hx + 3, hy + 1, 2, 1, beak)
-	_px(img, hx + 1, hy + 1, Color("1c1517"))
+	_px(img, hx + 1, hy + 1, eye)
+	if kind == "crow":
+		_fill(img, 5, 6, 7, 1, sheen)
+		_fill(img, hx, hy, 3, 1, sheen)
 	if peck:
 		_fill(img, 13, 7, 2, 2, white)
 	match frame:
@@ -716,11 +731,39 @@ static func gull(frame: int) -> ImageTexture:
 			_fill(img, 3, 13, 2, 1, Color("2a2a33"))
 		_:
 			_fill(img, 5, 6, 7, 2, gray)         # folded wing
-			_fill(img, 6, 10, 1, 3, Color("f08a2a"))   # legs
-			_fill(img, 10, 10, 1, 3, Color("f08a2a"))
-	_outline(img, Color("2b2b33"))
+			_fill(img, 6, 10, 1, 3, legs)   # legs
+			_fill(img, 10, 10, 1, 3, legs)
+	_outline(img, edge)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
+	return tex
+
+# ---------- the blank-firing revolver (faces right), 14 x 8 ----------
+static func revolver() -> ImageTexture:
+	if _cache.has("revolver"):
+		return _cache["revolver"]
+	var img := Image.create(14, 8, false, Image.FORMAT_RGBA8)
+	var steel := Color("8b93a1")
+	var light := Color("c4ccd8")
+	var dark := Color("4a505c")
+	var wood := Color("7a4a22")
+	_fill(img, 7, 1, 7, 2, steel)                # barrel
+	_fill(img, 7, 1, 7, 1, light)
+	_px(img, 13, 0, dark)                        # front sight
+	_fill(img, 3, 1, 5, 3, dark)                 # cylinder
+	_fill(img, 3, 1, 5, 1, steel)
+	_px(img, 4, 2, steel)
+	_px(img, 6, 2, steel)
+	_fill(img, 2, 1, 1, 2, dark)                 # hammer
+	_fill(img, 2, 3, 2, 1, dark)
+	_fill(img, 4, 4, 3, 1, dark)                 # trigger guard
+	_px(img, 4, 5, dark)
+	_fill(img, 0, 3, 3, 5, wood)                 # grip
+	_fill(img, 0, 3, 1, 4, wood.lightened(0.25))
+	_px(img, 2, 3, dark)
+	_outline(img, Color("1c1517"))
+	var tex := ImageTexture.create_from_image(img)
+	_cache["revolver"] = tex
 	return tex
 
 # ---------- the blank-firing rifle (faces right), 18 x 7 ----------
