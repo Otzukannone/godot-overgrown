@@ -219,6 +219,7 @@ func _build_slots():
 	slot_back = UI.wood_button("BACK", 30)
 	UI.place(slot_back, 540, 580, 200, 70)
 	slot_back.pressed.connect(show_screen.bind("menu"))
+	slot_back.set_meta("sfx", "ui_back")
 	root.add_child(slot_back)
 	for i in cards.size():
 		var n := cards.size()
@@ -303,6 +304,7 @@ func _build_options():
 	option_back = UI.wood_button("BACK", 30)
 	UI.place(option_back, 540, 480, 200, 70)
 	option_back.pressed.connect(show_screen.bind("menu"))
+	option_back.set_meta("sfx", "ui_back")
 	root.add_child(option_back)
 	var fs: Button = option_buttons["fullscreen"]
 	var fl: Button = option_buttons["flash"]
@@ -355,6 +357,7 @@ func _build_dialog():
 	dialog_no = UI.wood_button("NO", 30)
 	UI.place(dialog_no, 680, 370, 170, 66)
 	dialog_no.pressed.connect(_close_dialog.bind(false))
+	dialog_no.set_meta("sfx", "ui_back")
 	dialog.add_child(dialog_no)
 	dialog_yes.focus_neighbor_left = dialog_yes.get_path_to(dialog_no)
 	dialog_yes.focus_neighbor_right = dialog_yes.get_path_to(dialog_no)
@@ -394,8 +397,10 @@ func _lock_focus(lock: bool):
 func _unhandled_input(event):
 	if event.is_action_pressed("ui_cancel"):
 		if dialog.visible:
+			Sfx.play("ui_back")
 			_close_dialog(false)
 		elif current != "menu":
+			Sfx.play("ui_back")
 			show_screen("menu")
 		get_viewport().set_input_as_handled()
 	elif current == "slots" and slot_mode == "load" and not dialog.visible \

@@ -60,6 +60,8 @@ func _process(delta):
 	if age >= need:
 		state = State.READY
 		_refresh()
+		GameLog.add("FARM", "%s is ripe" % crop_id)
+		Sfx.play("crop_ready")
 
 func plant(id: String) -> bool:
 	if state != State.EMPTY:
@@ -69,6 +71,9 @@ func plant(id: String) -> bool:
 	need = grow_time * float(Game.CROPS[id].grow)
 	state = State.GROWING
 	_refresh()
+	GameLog.add("FARM", "planted %s" % id)
+	Sfx.play("dig")
+	Sfx.play("plant_seed", 0.12)
 	return true
 
 func has_crop() -> bool:
@@ -80,6 +85,7 @@ func eat() -> bool:
 		return false
 	state = State.EMPTY
 	_refresh()
+	GameLog.add("BIRD", "a bird ate a %s" % crop_id)
 	return true
 
 func is_ready() -> bool:
@@ -91,6 +97,9 @@ func harvest() -> String:
 		return ""
 	state = State.EMPTY
 	_refresh()
+	GameLog.add("FARM", "harvested %s" % crop_id)
+	# tomatoes pop, everything else crunches
+	Sfx.play("harvest_pop" if crop_id == "tomato" else "harvest_crunch")
 	return crop_id
 
 # Pulls up an unripe crop to make room.
@@ -99,6 +108,8 @@ func chop() -> bool:
 		return false
 	state = State.EMPTY
 	_refresh()
+	GameLog.add("FARM", "pulled up an unripe %s" % crop_id)
+	Sfx.play("dig")
 	return true
 
 # The crop stands upright, so it lives outside the squashed field plane.

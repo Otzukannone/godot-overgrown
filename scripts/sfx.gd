@@ -1,0 +1,246 @@
+extends Node
+# Autoload "Sfx": every sound effect and the level ambience go through here.
+#
+#   Sfx.play("harvest_pop")            one-shot (random variant + a little pitch wobble)
+#   Sfx.play("plant_seed", 0.12)       same, but starts 0.12s later
+#   Sfx.play_ambience("island")        looping stage ambience by theme id (fades in)
+#   Sfx.stop_ambience()                fades out
+#
+# Don't like a soundbite? Everything is tuned in the SOUNDS table below:
+#   files    = one or more wavs in assets/audio/ (several = a random one each time)
+#   db       = volume of this sound (negative = quieter)
+#   pitch    = random pitch wobble, 0.06 = +-6%  (0 = always the same)
+#   bus      = "SFX" or "UI" (own volume sliders later)
+#   cooldown = minimum seconds between two plays (stops machine-gunning)
+# To silence one for good: set "db" to -80 (or delete its Sfx.play(...) call).
+#
+# Other scripts can listen to `played` (the in-game console uses it).
+
+signal played(id: String, file: String)
+signal ambience_changed(key: String)
+
+const DIR := "res://assets/audio/"
+const POOL_SIZE := 14
+const BUS_SFX := "SFX"
+const BUS_UI := "UI"
+const BUS_AMBIENCE := "Ambience"
+
+const SOUNDS := {
+	# ---- ui ----
+	"ui_hover": {"files": ["ui/ui_hover.wav"], "db": -10.0, "pitch": 0.03, "bus": "UI",
+		"cooldown": 0.07},
+	"ui_click": {"files": ["ui/ui_click.wav"], "db": -8.0, "pitch": 0.03, "bus": "UI",
+		"cooldown": 0.05},
+	"ui_back": {"files": ["ui/ui_back.wav"], "db": -8.0, "pitch": 0.03, "bus": "UI",
+		"cooldown": 0.05},
+	"level_confirm": {"files": ["ui/level_confirm.wav"], "db": -6.0, "pitch": 0.0, "bus": "UI"},
+
+	# ---- level flow ----
+	"level_start": {"files": ["ambient/level_start.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX"},
+	"level_complete": {"files": ["ambient/level_complete.wav"], "db": -2.0, "pitch": 0.0,
+		"bus": "SFX"},
+	"game_over": {"files": ["ambient/game_over.wav"], "db": -4.0, "pitch": 0.0, "bus": "SFX"},
+
+	# ---- farming ----
+	"dig": {"files": ["farming/dig_1.wav", "farming/dig_2.wav", "farming/dig_3.wav"],
+		"db": -4.0, "pitch": 0.06, "bus": "SFX"},
+	"plant_seed": {"files": ["farming/plant_seed.wav"], "db": -3.0, "pitch": 0.06, "bus": "SFX"},
+	"crop_ready": {"files": ["farming/crop_ready.wav"], "db": -9.0, "pitch": 0.05, "bus": "SFX",
+		"cooldown": 0.15},
+	"harvest_pop": {"files": ["farming/harvest_pop.wav"], "db": -8.0, "pitch": 0.06, "bus": "SFX"},
+	"harvest_crunch": {"files": ["farming/harvest_crunch.wav"], "db": 0.0, "pitch": 0.06,
+		"bus": "SFX"},
+	"water": {"files": ["farming/water.wav"], "db": -2.0, "pitch": 0.0, "bus": "SFX"},
+	# in the pack but NOT used anywhere yet (see README_AUDIO.md): "till_soil", "plant_grow"
+	"till_soil": {"files": ["farming/till_soil.wav"], "db": -4.0, "pitch": 0.05, "bus": "SFX"},
+	"plant_grow": {"files": ["farming/plant_grow.wav"], "db": -12.0, "pitch": 0.05, "bus": "SFX",
+		"cooldown": 0.3},
+
+	# ---- player ----
+	"footstep": {"files": ["player/footstep_grass_1.wav", "player/footstep_grass_2.wav",
+		"player/footstep_grass_3.wav"], "db": -4.0, "pitch": 0.08, "bus": "SFX"},
+	"tool_swap": {"files": ["player/tool_swap.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX"},
+
+	# ---- merchant / grocer / bin ----
+	"coin_sell": {"files": ["merchant/coin_sell.wav"], "db": -8.0, "pitch": 0.04, "bus": "SFX"},
+	"coin_multi": {"files": ["merchant/coin_multi.wav"], "db": -7.0, "pitch": 0.04, "bus": "SFX"},
+	"item_purchase": {"files": ["merchant/item_purchase.wav"], "db": -5.0, "pitch": 0.0,
+		"bus": "SFX"},
+	"no_money": {"files": ["merchant/no_money.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX",
+		"cooldown": 0.2},
+	"shop_open": {"files": ["merchant/shop_open.wav"], "db": -4.0, "pitch": 0.0, "bus": "SFX"},
+	"shop_close": {"files": ["merchant/shop_close.wav"], "db": -4.0, "pitch": 0.0, "bus": "SFX"},
+}
+
+# Looping stage ambience per level theme (Game.THEMES keys). The pack has no snow ambience,
+# so "winter" borrows the normal one for now.
+const AMBIENCE := {
+	"green": {"file": "ambient/ambience_normal_stage_loop.wav", "db": -8.0},
+	"island": {"file": "ambient/ambient_beach_birds_stage_loop.wav", "db": -8.0},
+	"desert": {"file": "ambient/ambient_desert_stage_loop.wav", "db": -4.0},
+	"winter": {"file": "ambient/ambience_normal_stage_loop.wav", "db": -11.0},
+	"battle": {"file": "ambient/ambient_battlefield_stage_loop.wav", "db": -8.0},
+}
+
+var enabled := true            # flip to mute every sound effect (the ambience too)
+var _streams := {}             # file -> AudioStream
+var _pool: Array[AudioStreamPlayer] = []
+var _next := 0
+var _last_file := {}           # id -> the variant played last (so it doesn't repeat)
+var _last_time := {}           # id -> msec of the last play (cooldowns)
+var _amb: AudioStreamPlayer
+var _amb_tween: Tween
+var _amb_key := ""
+var _hush_until := 0   # msec: no hover sounds before this time
+
+func _ready():
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_make_buses()
+	for i in POOL_SIZE:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_pool.append(p)
+	_amb = AudioStreamPlayer.new()
+	_amb.bus = BUS_AMBIENCE
+	add_child(_amb)
+	get_tree().node_added.connect(_on_node_added)
+
+func _make_buses():
+	for bus_name in [BUS_SFX, BUS_UI, BUS_AMBIENCE]:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			var idx := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(idx, bus_name)
+			AudioServer.set_bus_send(idx, "Master")
+
+# ---------- one-shots ----------
+func play(id: String, delay := 0.0) -> void:
+	if not enabled:
+		return
+	if delay > 0.0:
+		get_tree().create_timer(delay).timeout.connect(play.bind(id))
+		return
+	var def: Dictionary = SOUNDS.get(id, {})
+	if def.is_empty():
+		push_warning("Sfx: unknown sound '%s'" % id)
+		return
+	var now := Time.get_ticks_msec()
+	var cooldown := float(def.get("cooldown", 0.0))
+	if cooldown > 0.0 and now - int(_last_time.get(id, -100000)) < int(cooldown * 1000.0):
+		return
+	var file := _pick_file(id, def.files)
+	var stream := _load(file)
+	if stream == null:
+		return
+	_last_time[id] = now
+	var p := _free_player()
+	p.stream = stream
+	p.bus = str(def.get("bus", BUS_SFX))
+	p.volume_db = float(def.get("db", 0.0))
+	var wobble := float(def.get("pitch", 0.0))
+	p.pitch_scale = 1.0 + randf_range(-wobble, wobble)
+	p.play()
+	played.emit(id, file)
+
+# a random variant, never the same one twice in a row
+func _pick_file(id: String, files: Array) -> String:
+	if files.size() == 1:
+		return str(files[0])
+	var choice := str(files.pick_random())
+	while choice == str(_last_file.get(id, "")):
+		choice = str(files.pick_random())
+	_last_file[id] = choice
+	return choice
+
+func _free_player() -> AudioStreamPlayer:
+	for p in _pool:
+		if not p.playing:
+			return p
+	_next = (_next + 1) % POOL_SIZE   # all busy: cut the oldest in rotation
+	return _pool[_next]
+
+func _load(file: String) -> AudioStream:
+	if _streams.has(file):
+		return _streams[file]
+	var path := DIR + file
+	if not ResourceLoader.exists(path):
+		push_warning("Sfx: missing audio file " + path)
+		_streams[file] = null
+		return null
+	var s := load(path) as AudioStream
+	_streams[file] = s
+	return s
+
+# ---------- ambience ----------
+func play_ambience(theme_id: String) -> void:
+	var def: Dictionary = AMBIENCE.get(theme_id, AMBIENCE["green"])
+	var stream := _load(str(def.file))
+	if stream == null or not enabled:
+		return
+	if _amb_tween:
+		_amb_tween.kill()
+	if _amb_key != theme_id or not _amb.playing:
+		var looped := stream.duplicate() as AudioStreamWAV
+		if looped:   # loop the whole file, whatever the import settings say
+			looped.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			looped.loop_begin = 0
+			looped.loop_end = _wav_frames(looped)
+		_amb.stream = looped if looped else stream
+		_amb.volume_db = -40.0
+		_amb.play()
+	_amb_key = theme_id
+	_amb_tween = create_tween()
+	_amb_tween.tween_property(_amb, "volume_db", float(def.db), 1.5)
+	ambience_changed.emit(theme_id)
+
+func stop_ambience(fade := 0.8) -> void:
+	if not _amb.playing:
+		return
+	if _amb_tween:
+		_amb_tween.kill()
+	_amb_tween = create_tween()
+	_amb_tween.tween_property(_amb, "volume_db", -50.0, fade)
+	_amb_tween.tween_callback(_amb.stop)
+	_amb_key = ""
+	ambience_changed.emit("")
+
+# Length in sample frames. Godot imports wavs compressed (QOA), so the byte size of `data`
+# is NOT the sample count: go through the length in seconds instead.
+func _wav_frames(wav: AudioStreamWAV) -> int:
+	return int(round(wav.get_length() * float(wav.mix_rate)))
+
+# ---------- every Button gets hover / click sounds automatically ----------
+# A button can pick its own click sound with  button.set_meta("sfx", "ui_back")
+# (or "" for none, when its handler plays a sound itself).
+func _on_node_added(node: Node) -> void:
+	if not (node is Button):
+		return
+	var b := node as Button
+	b.set_meta("sfx_born", Time.get_ticks_msec())
+	b.focus_entered.connect(_button_hover.bind(b))
+	b.mouse_entered.connect(_button_hover.bind(b))
+	b.pressed.connect(_button_click.bind(b))
+
+# A menu that opens grabs focus on its first button: call this so that does not "hover".
+func hush_hover(seconds := 0.4) -> void:
+	_hush_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+
+func _button_hover(b: Button) -> void:
+	if b.disabled:
+		return
+	var now := Time.get_ticks_msec()
+	if now < _hush_until:
+		return
+	# a screen that just opened grabs focus by itself: stay quiet for that
+	if now - int(b.get_meta("sfx_born", 0)) < 400:
+		return
+	# the click that just moved us somewhere should not be followed by a hover
+	if now - int(_last_time.get("ui_click", -100000)) < 200 \
+			or now - int(_last_time.get("ui_back", -100000)) < 200:
+		return
+	play("ui_hover")
+
+func _button_click(b: Button) -> void:
+	var id := str(b.get_meta("sfx", "ui_click"))
+	if id != "":
+		play(id)

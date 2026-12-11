@@ -113,6 +113,7 @@ func open(r: Dictionary):
 		if next_btn.disabled else Color.WHITE
 	dialogue_btn.visible = bool(r.has_dialogue)
 	_wire_focus()
+	Sfx.hush_hover(0.5)
 	visible = true
 	card.scale = Vector2(0.9, 0.9)
 	card.modulate.a = 0.0
@@ -150,5 +151,6 @@ func close():
 
 func _unhandled_input(event):
 	if visible and event.is_action_pressed("ui_cancel"):
+		Sfx.play("ui_back")
 		get_viewport().set_input_as_handled()
 		select_level.emit()

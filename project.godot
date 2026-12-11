@@ -18,6 +18,8 @@ config/icon="res://icon.svg"
 [autoload]
 
 Game="*uid://bggiiy4accq8i"
+Sfx="*res://scripts/sfx.gd"
+GameLog="*res://scripts/game_log.gd"
 
 [display]
 

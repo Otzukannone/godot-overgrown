@@ -2,3 +2,5 @@
 .godot/
 /android/
 build/
+assets/audio/**/*.wav
+assets/audio/**/*.wav.import

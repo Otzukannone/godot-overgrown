@@ -83,6 +83,7 @@ func _ready():
 	cells = _plot_cells(data, layout)
 	theme_id = str(data.get("theme", "green"))
 	theme = Game.THEMES[theme_id]
+	GameLog.add("GAME", "level %d: %s (theme %s)" % [Game.current_level + 1, str(data.get("name", "")), theme_id])
 	$Player.set_character(theme_id)
 	_build_world()  # must run before the plots are added
 	# Plots sit on a flat square grid; FieldPlane squashes and slants it.
@@ -222,6 +223,10 @@ func _process(delta):
 	_apply_plan()
 	var now := weather()
 	if now != last_weather:
+		GameLog.add("WEATHER", "%s -> %s" % [last_weather if last_weather != "" else "start", now])
+		# a downpour starting (forecast, the Pawang or cloud seeding) gets the water sound
+		if last_weather != "" and (now == "light_rain" or now == "rain" or now == "storm"):
+			Sfx.play("water")
 		last_weather = now
 		_refresh_stats()   # mud in a storm changes your speed
 	if now == "storm":
@@ -254,6 +259,7 @@ func _spawn_hostiles() -> float:
 		claimed[target] = true
 		var gull = GULL.new()
 		gull.setup(self, target, str(hostile_cfg.get("kind", "gull")))
+		GameLog.add("BIRD", "%s heading for a crop" % str(hostile_cfg.get("kind", "gull")))
 		add_child(gull)
 		var side := -1.0 if randf() < 0.5 else 1.0
 		gull.global_position = target.global_position + Vector2(
@@ -273,6 +279,7 @@ func _finish():
 	$HUD/MessageLabel.visible = false
 
 	var cleared := coins >= target_coins
+	GameLog.add("GAME", "time up: %d / %d coins -> %s" % [coins, target_coins, "CLEARED" if cleared else "failed"])
 	var earned := Game.stars_for(coins, target_coins)
 	var key := str(Game.current_level)
 	var before := int(Game.stars.get(key, 0))
@@ -283,6 +290,8 @@ func _finish():
 	Game.save_game()
 
 	end_kind = "win" if cleared else "fail"
+	Sfx.stop_ambience(0.6)
+	Sfx.play("level_complete" if cleared else "game_over")
 	end_result = {
 		"cleared": cleared, "stars": earned, "coins": coins, "target": target_coins,
 		"banked": banked, "has_next": Game.current_level < Game.LEVELS.size() - 1,
@@ -294,8 +303,12 @@ func _finish():
 	else:
 		_show_end_menu()
 
+func _exit_tree():
+	Sfx.stop_ambience(0.5)   # no-op if it already faded out at the end of the level
+
 func _unhandled_input(event):
 	if event.is_action_pressed("ui_cancel") and not shopping and not talking:
+		Sfx.play("ui_back")
 		get_tree().change_scene_to_file("res://scenes/level_select.tscn")
 	elif not running and event.is_action_pressed("restart"):
 		Game.skip_intro_once = true
@@ -380,7 +393,10 @@ func _setup_systems(data: Dictionary):
 		_restore_end_menu.call_deferred()
 	elif Game.skip_intro_once:
 		Game.skip_intro_once = false
+		Sfx.play_ambience(theme_id)
+		Sfx.play("level_start")
 	else:
+		Sfx.play_ambience(theme_id)
 		_start_talk.call_deferred("intro")
 
 	$HUD/CoinLabel.visible = false
@@ -516,6 +532,7 @@ func _refresh_stats():
 	_update_hud()
 
 func show_toast(text: String):
+	GameLog.add("MSG", text)
 	toast_label.text = text
 	toast_label.modulate.a = 1.0
 	toast_time = 2.2
@@ -585,6 +602,7 @@ func buy_grocer(i: int) -> String:
 		lb[id] = true
 		if id == "time":
 			time_left += 20.0
+	GameLog.add("SHOP", "grocer: %s" % msg)
 	Game.save_game()
 	_refresh_stats()
 	return msg
@@ -622,6 +640,7 @@ func _start_talk(kind: String):
 	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
 	var lines: Array = d.get(kind, [])
 	talk_kind = kind
+	GameLog.add("GAME", "dialogue: %s (%d lines)" % [kind, lines.size()])
 	if lines.is_empty():
 		_after_talk()
 		return
@@ -650,6 +669,7 @@ func _on_dialogue_finished():
 func _after_talk():
 	if talk_kind == "intro":
 		$Player.frozen = false
+		Sfx.play("level_start")
 		if gear_shown:
 			show_toast("Ready! Press F to fire")
 	else:

@@ -347,6 +347,7 @@ func buy_shop(i: int) -> String:
 	else:
 		upgrades[item.id] = int(upgrades[item.id]) + 1
 	save_game()
+	GameLog.add("SHOP", "merchant: bought %s" % str(item.name))
 	return "Bought: " + str(item.name)
 
 # Called when a level starts: hands over the one-shot boosts and clears them.

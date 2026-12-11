@@ -57,6 +57,7 @@ func _ready():
 	_build_cards()
 	_build_counter()
 	_refresh()
+	Sfx.play("shop_open")
 
 func _build_room():
 	var wall := TextureRect.new()
@@ -206,7 +207,10 @@ func _build_counter():
 	back_btn.focus_mode = Control.FOCUS_NONE
 	UI.place(back_btn, 28, 622, 92, 74)
 	back_btn.pressed.connect(_back)
+	back_btn.set_meta("sfx", "")   # _back() plays the shop-close sound
 	back_btn.mouse_entered.connect(func():
+		if not on_back:
+			Sfx.play("ui_hover")
 		on_back = true
 		_refresh())
 	var back_icon := ART.rect("btn_back", 3)
@@ -224,6 +228,7 @@ func _process(delta):
 func _hover_slot(i: int):
 	var idx := first + i
 	if idx != sel or on_back:
+		Sfx.play("ui_hover")
 		sel = idx
 		on_back = false
 		_refresh()
@@ -239,7 +244,10 @@ func _arrow_input(event: InputEvent, dir: int):
 		_move(dir)
 
 func _move(dir: int):
-	sel = clampi(sel + dir, 0, Game.SHOP.size() - 1)
+	var moved := clampi(sel + dir, 0, Game.SHOP.size() - 1)
+	if moved != sel or on_back:
+		Sfx.play("ui_hover")
+	sel = moved
 	on_back = false
 	_refresh()
 
@@ -247,13 +255,16 @@ func _buy():
 	var reply: String = Game.buy_shop(sel)
 	if reply.begins_with("Bought"):
 		msg = "Fine choice! Pleasure doing business."
+		Sfx.play("item_purchase")
 		var card: Control = slots[sel - first]["root"]
 		card.scale = Vector2(1.07, 1.07)
 		create_tween().tween_property(card, "scale", Vector2.ONE, 0.18)
 	elif reply.begins_with("Not enough"):
 		msg = "Come back with more coins, friend."
+		Sfx.play("no_money")
 	else:
 		msg = "Sorry, that one is all taken care of."
+		Sfx.play("no_money")
 	msg_time = 2.5
 	_refresh()
 
@@ -323,6 +334,7 @@ func _set_back_lit(lit: bool):
 	create_tween().tween_property(back_btn, "position:y", 612.0 if lit else 622.0, 0.08)
 
 func _back():
+	Sfx.play("shop_close")
 	var target := BACK_SCENE
 	if Game.return_scene != "":   # opened from an end menu: go back to that menu
 		target = Game.return_scene

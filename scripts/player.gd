@@ -21,6 +21,7 @@ const WEAPONS := {
 	"revolver": {"raise": 0.3, "holster": 0.4, "muzzle": 44.0, "puffs": 22, "speed": 230.0,
 		"power": 0.6, "hip": Vector2(10, -8), "aim": Vector2(26, -24), "brass": true},
 }
+const STEP_EVERY := 0.32       # seconds between footstep sounds (faster boots = quicker steps)
 const R_IDLE := 0
 const R_RAISE := 1
 const R_HOLSTER := 2
@@ -35,6 +36,7 @@ var frozen := false           # true while a shop is open
 var bounds := Rect2()         # set by level.gd
 var art: Sprite2D
 var walk_time := 0.0
+var step_timer := 0.0
 var has_rifle := false
 var weapon := "rifle"          # "rifle" or "revolver"
 var reload_left := 0.0
@@ -111,8 +113,13 @@ func _physics_process(delta):
 	if dir.length() > 0.1:
 		walk_time += delta * 10.0
 		art.position.y = base_y - (PIXEL_ART.PX_BIG if int(walk_time) % 2 == 0 else 0)
+		step_timer -= delta * speed_mul
+		if step_timer <= 0.0:
+			step_timer = STEP_EVERY
+			Sfx.play("footstep")
 	else:
 		walk_time = 0.0
+		step_timer = 0.0   # the first step lands right away when we start walking again
 		art.position.y = base_y
 	_pose_rifle(art.position.y - base_y)
 	if bounds.has_area():
@@ -219,6 +226,7 @@ func _step_shells(delta: float):
 # every bird in the cone in front of us, however far away. It then takes 5s to reload.
 func _fire():
 	reload_left = RIFLE_RELOAD
+	GameLog.add("GAME", "fired the %s" % weapon)
 	flash_t = 0.14
 	_puff_smoke()
 	shot_fired.emit(float(WEAPONS[weapon]["power"]))
@@ -326,6 +334,9 @@ func _pick_seed(id: String):
 	if id != "tomato" and int(Game.upgrades.get(id, 0)) < 1:
 		message.emit("%s locked - buy seeds at the merchant" % Game.CROPS[id].name)
 		return
+	if id != seed_id:
+		GameLog.add("GAME", "seed: " + id)
+		Sfx.play("tool_swap")
 	seed_id = id
 	Game.seed_id = id
 	bag_changed.emit()
@@ -338,6 +349,8 @@ func _interact():
 		var value := 0
 		for id in bag:
 			value += int(Game.CROPS[id].value)
+		GameLog.add("GAME", "delivered %d crops for %d coins" % [bag.size(), value])
+		Sfx.play("coin_multi" if bag.size() >= 3 else "coin_sell")
 		bag.clear()
 		delivered.emit(value)
 		bag_changed.emit()

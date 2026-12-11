@@ -53,6 +53,7 @@ func _ready():
 	var menu_btn := UI.wood_button("MENU", 26)
 	UI.place(menu_btn, 30, 30, 170, 60)
 	menu_btn.pressed.connect(_to_menu)
+	menu_btn.set_meta("sfx", "ui_back")
 	add_child(menu_btn)
 	var shop_btn := UI.wood_button("MERCHANT [B]", 22)
 	UI.place(shop_btn, 1020, 30, 230, 60)
@@ -103,6 +104,7 @@ func _make_level_button(i: int):
 		b.add_theme_color_override(c, Color.WHITE)
 	b.text = "" if locked else str(i + 1)
 	b.pressed.connect(_pick.bind(i))
+	b.set_meta("sfx", "")   # _pick() plays level_confirm, or the "locked" sound
 	b.focus_entered.connect(_select.bind(i))
 	UI.grab_on_hover(b)
 	add_child(b)
@@ -138,11 +140,13 @@ func _select(i: int):
 
 func _pick(i: int):
 	if not Game.unlocked(i):
+		Sfx.play("no_money")
 		toast.text = "Locked - clear the previous level first"
 		toast.visible = true
 		toast.modulate.a = 1.0
 		toast_time = 2.2
 		return
+	Sfx.play("level_confirm")
 	Game.current_level = i
 	get_tree().change_scene_to_file(LEVEL_SCENE)
 
@@ -154,6 +158,8 @@ func _to_menu():
 
 func _unhandled_input(event):
 	if event.is_action_pressed("ui_cancel"):
+		Sfx.play("ui_back")
 		_to_menu()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_B:
+		Sfx.play("ui_click")
 		_to_merchant()

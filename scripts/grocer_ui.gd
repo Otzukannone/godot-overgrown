@@ -39,6 +39,7 @@ func _ready():
 		var b := UI.shop_row(str(Game.GROCER[indices[i]].name), "",
 			Rect2(320, 118 + i * 68, 640, 58))
 		b.pressed.connect(_buy.bind(i))
+		b.set_meta("sfx", "")   # _buy() plays its own purchase / no-money sound
 		add_child(b)
 		rows.append(b)
 	msg_label = UI.label("", 28, UI.INK)
@@ -47,6 +48,7 @@ func _ready():
 	close_btn = UI.wood_button("CLOSE  (E)", 28)
 	UI.place(close_btn, 490, 610, 300, 60)
 	close_btn.pressed.connect(close)
+	close_btn.set_meta("sfx", "")   # close() plays the shop-close sound
 	add_child(close_btn)
 	var n := rows.size()
 	for i in n:
@@ -62,15 +64,21 @@ func _ready():
 func open():
 	msg_label.text = "Arrows + Enter to buy"
 	_refresh()
+	Sfx.hush_hover()
 	visible = true
 	rows[0].grab_focus()
+	Sfx.play("shop_open")
 
 func close():
 	visible = false
+	Sfx.play("shop_close")
 	closed.emit()
 
 func _buy(i: int):
+	var before: int = level.wallet()
 	msg_label.text = level.buy_grocer(indices[i])
+	# coins went down = it was bought (even if the Pawang failed); otherwise it was refused
+	Sfx.play("item_purchase" if level.wallet() < before else "no_money")
 	_refresh()
 
 func _refresh():

@@ -103,6 +103,7 @@ func _ready():
 		next_btn.add_theme_stylebox_override(k, UI.box(Color("f59e0b"), INK, 6, 32, false))
 	UI.place(next_btn, 1100, 614, 64, 64)
 	next_btn.pressed.connect(_advance)
+	next_btn.set_meta("sfx", "")   # _advance() plays the click
 	holder.add_child(next_btn)
 	var arrow = ICONS.new()
 	arrow.kind = "play"
@@ -165,6 +166,7 @@ func _total() -> int:
 	return text_label.text.length()
 
 func _advance():
+	Sfx.play("ui_click")
 	if shown < _total():
 		shown = _total()
 		text_label.visible_characters = -1

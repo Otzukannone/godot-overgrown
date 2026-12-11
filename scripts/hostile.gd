@@ -45,6 +45,7 @@ func is_shootable() -> bool:
 func shoo(from_pos: Vector2):
 	if state == State.FLEE:
 		return
+	GameLog.add("BIRD", "%s scared off" % kind)
 	var away := global_position - from_pos
 	_flee(Vector2(signf(away.x) if absf(away.x) > 1.0 else 1.0, -0.55))
 	for i in 7:
