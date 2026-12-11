@@ -144,7 +144,7 @@ func play(speaker: Dictionary, new_lines: Array, _theme_id := "", item := ""):
 	if item_card.visible:
 		item_name.text = "BLANK RIFLE"
 		item_tex.texture = PIXEL_ART.rifle()
-		item_hint.text = "Face a bird, press F\nReloads in 5 seconds"
+		item_hint.text = "Press F to fire\nReloads in 5 seconds"
 		item_card.scale = Vector2(0.2, 0.2)
 		create_tween().tween_property(item_card, "scale", Vector2.ONE, 0.45) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

@@ -258,7 +258,7 @@ func _spawn_hostiles() -> float:
 		var side := -1.0 if randf() < 0.5 else 1.0
 		gull.global_position = target.global_position + Vector2(
 			side * randf_range(800.0, 1000.0), -randf_range(380.0, 520.0))
-	show_toast("Seagulls! Face them and press F")
+	show_toast("Seagulls! Press F to scare them off")
 	return float(hostile_cfg.get("every", 16.0)) * randf_range(0.8, 1.2)
 
 func _on_delivered(value):
@@ -334,6 +334,7 @@ func _setup_systems(data: Dictionary):
 	p.message.connect(show_toast)
 	p.bag_changed.connect(_update_hud)
 	p.grocer_requested.connect(_open_grocer)
+	p.shot_fired.connect(func(): cam.shake(12.0, 0.3))
 	hostile_cfg = data.get("hostiles", {})
 	if not hostile_cfg.is_empty():
 		p.set_rifle(true)
@@ -372,8 +373,11 @@ func _setup_systems(data: Dictionary):
 	end_menu.next_level.connect(_on_next_level)
 	end_menu.select_level.connect(_on_select_level)
 	end_menu.play_dialogue.connect(_on_replay_dialogue)
+	end_menu.open_shop.connect(_on_open_shop)
 	talk_layer.add_child(end_menu)
-	if Game.skip_intro_once:
+	if not Game.return_end.is_empty():
+		_restore_end_menu.call_deferred()
+	elif Game.skip_intro_once:
 		Game.skip_intro_once = false
 	else:
 		_start_talk.call_deferred("intro")
@@ -646,7 +650,7 @@ func _after_talk():
 	if talk_kind == "intro":
 		$Player.frozen = false
 		if gear_shown:
-			show_toast("Rifle ready! Face a bird and press F")
+			show_toast("Rifle ready! Press F to fire")
 	else:
 		_show_end_menu()
 
@@ -670,3 +674,21 @@ func _on_next_level():
 
 func _on_select_level():
 	get_tree().change_scene_to_file("res://scenes/level_select.tscn")
+
+func _on_open_shop():
+	Game.return_scene = scene_file_path
+	Game.return_end = end_result.duplicate()
+	Game.end_kind_back = end_kind
+	get_tree().change_scene_to_file("res://scenes/merchant.tscn")
+
+# back from the merchant: show the same end menu again (coins and stars were already saved)
+func _restore_end_menu():
+	end_result = Game.return_end
+	end_kind = Game.end_kind_back
+	Game.return_end = {}
+	running = false
+	coins = int(end_result.get("coins", 0))
+	$Player.set_physics_process(false)
+	$Player.set_process_unhandled_input(false)
+	$HUD/MessageLabel.visible = false
+	_show_end_menu()

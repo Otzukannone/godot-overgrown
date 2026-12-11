@@ -8,6 +8,7 @@ const PIXEL_ART := preload("res://scripts/pixel_art.gd")
 const FLY_SPEED := 200.0
 const FLEE_SPEED := 430.0
 const EAT_TIME := 4.5
+const SCARE_DIST := 90.0     # walk this close and a bird flies off by itself
 
 var level
 var plot
@@ -63,6 +64,10 @@ func _process(delta):
 		return
 	t += delta
 	_age_feathers(delta)
+	if state != State.FLEE and is_instance_valid(level):
+		var hero: Node2D = level.get_node("Player")
+		if global_position.distance_to(hero.global_position) < SCARE_DIST:
+			shoo(hero.global_position)
 	match state:
 		State.FLY_IN:
 			_fly_in(delta)

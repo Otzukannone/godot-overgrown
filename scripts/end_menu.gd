@@ -1,14 +1,16 @@
 extends Control
-# The menu after a match: stars, coins, Retry / Next level / Select level, and a corner
-# button to watch the end dialogue again. level.gd calls open() and listens to the signals.
+# The menu after a match: stars, coins, Retry / Select level / Next level (icon buttons), and
+# two corner buttons: the merchant, and watching the end dialogue again. level.gd calls open() and listens to the signals.
 
 signal retry
 signal next_level
 signal select_level
 signal play_dialogue
+signal open_shop
 
 const UI := preload("res://scripts/ui_kit.gd")
 const ICONS := preload("res://scripts/icons.gd")
+const ART := preload("res://scripts/shop_art.gd")
 
 var card: Control
 var title_label: Label
@@ -19,6 +21,8 @@ var retry_btn: Button
 var next_btn: Button
 var select_btn: Button
 var dialogue_btn: Button
+var shop_btn: Button
+var caption: Label
 
 func _ready():
 	visible = false
@@ -60,28 +64,38 @@ func _ready():
 	UI.place(banked_label, 0, 288, 600, 40)
 	card.add_child(banked_label)
 
-	retry_btn = UI.wood_button("RETRY", 24)
-	UI.place(retry_btn, 30, 360, 170, 72)
-	retry_btn.pressed.connect(func(): retry.emit())
-	card.add_child(retry_btn)
-	next_btn = UI.wood_button("NEXT LEVEL", 22)
-	UI.place(next_btn, 215, 360, 170, 72)
-	next_btn.pressed.connect(func(): next_level.emit())
-	card.add_child(next_btn)
-	select_btn = UI.wood_button("SELECT LEVEL", 22)
-	UI.place(select_btn, 400, 360, 170, 72)
-	select_btn.pressed.connect(func(): select_level.emit())
-	card.add_child(select_btn)
-
-	dialogue_btn = UI.wood_button("PLAY END DIALOGUE", 18)
-	UI.place(dialogue_btn, 316, 452, 254, 40)
-	dialogue_btn.pressed.connect(func(): play_dialogue.emit())
-	card.add_child(dialogue_btn)
-
-	var hint := UI.label("Arrows + Enter     R = retry", 18, Color("7a4a1a"))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	UI.place(hint, 34, 456, 270, 30)
+	caption = UI.label("", 26, UI.INK)
+	UI.place(caption, 0, 444, 600, 32)
+	card.add_child(caption)
+	var hint := UI.label("Arrows + Enter     R = retry", 16, Color("7a4a1a"))
+	UI.place(hint, 0, 478, 600, 24)
 	card.add_child(hint)
+
+	# the three main choices, left to right: retry | select level | next level
+	retry_btn = _icon_button("btn_retry", 40, 336, 150, 100, 4, "RETRY")
+	retry_btn.pressed.connect(func(): retry.emit())
+	select_btn = _icon_button("btn_list", 225, 336, 150, 100, 4, "SELECT LEVEL")
+	select_btn.pressed.connect(func(): select_level.emit())
+	next_btn = _icon_button("btn_ffw", 410, 336, 150, 100, 4, "NEXT LEVEL")
+	next_btn.pressed.connect(func(): next_level.emit())
+	# the shop and the end dialogue hang off the bottom corners, outside the card
+	shop_btn = _icon_button("btn_shop", 0, 540, 96, 72, 3, "MERCHANT")
+	shop_btn.pressed.connect(func(): open_shop.emit())
+	dialogue_btn = _icon_button("btn_speech", 504, 540, 96, 72, 3, "PLAY END DIALOGUE")
+	dialogue_btn.pressed.connect(func(): play_dialogue.emit())
+
+func _icon_button(icon: String, x: float, y: float, w: float, h: float, px: int,
+		text: String) -> Button:
+	var b := UI.wood_button("", 20)
+	UI.place(b, x, y, w, h)
+	var ic := ART.rect(icon, px)
+	ic.position = (b.size - ic.size) / 2.0
+	b.add_child(ic)
+	b.set_meta("icon", ic)
+	b.focus_entered.connect(func(): caption.text = text)
+	UI.lift_on_focus(b, 6.0, 0.0)
+	card.add_child(b)
+	return b
 
 # result: cleared, stars, coins, target, banked, has_next, has_dialogue
 func open(r: Dictionary):
@@ -95,6 +109,8 @@ func open(r: Dictionary):
 	else:
 		banked_label.text = "+%d consolation coins" % int(r.banked)
 	next_btn.disabled = not (cleared and bool(r.has_next))
+	(next_btn.get_meta("icon") as Control).modulate = Color(0.55, 0.55, 0.6, 0.8) \
+		if next_btn.disabled else Color.WHITE
 	dialogue_btn.visible = bool(r.has_dialogue)
 	_wire_focus()
 	visible = true
@@ -107,28 +123,32 @@ func open(r: Dictionary):
 	first.grab_focus.call_deferred()
 
 func _wire_focus():
-	var row: Array[Button] = [retry_btn]
+	var row: Array[Button] = [retry_btn, select_btn]
 	if not next_btn.disabled:
 		row.append(next_btn)
-	row.append(select_btn)
 	for i in row.size():
 		var b := row[i]
 		b.focus_neighbor_left = b.get_path_to(row[(i + row.size() - 1) % row.size()])
 		b.focus_neighbor_right = b.get_path_to(row[(i + 1) % row.size()])
 		b.focus_neighbor_top = NodePath(".")
-		if dialogue_btn.visible:
-			b.focus_neighbor_bottom = b.get_path_to(dialogue_btn)
-		else:
-			b.focus_neighbor_bottom = NodePath(".")
-	dialogue_btn.focus_neighbor_top = dialogue_btn.get_path_to(row[0])
+		var down := shop_btn
+		if dialogue_btn.visible and i == row.size() - 1:
+			down = dialogue_btn
+		b.focus_neighbor_bottom = b.get_path_to(down)
+	shop_btn.focus_neighbor_top = shop_btn.get_path_to(row[0])
+	shop_btn.focus_neighbor_bottom = NodePath(".")
+	shop_btn.focus_neighbor_left = NodePath(".")
+	shop_btn.focus_neighbor_right = shop_btn.get_path_to(dialogue_btn) if dialogue_btn.visible \
+		else NodePath(".")
+	dialogue_btn.focus_neighbor_top = dialogue_btn.get_path_to(row[row.size() - 1])
 	dialogue_btn.focus_neighbor_bottom = NodePath(".")
-	dialogue_btn.focus_neighbor_left = NodePath(".")
 	dialogue_btn.focus_neighbor_right = NodePath(".")
+	dialogue_btn.focus_neighbor_left = dialogue_btn.get_path_to(shop_btn)
 
 func close():
 	visible = false
 
 func _unhandled_input(event):
 	if visible and event.is_action_pressed("ui_cancel"):
-		select_level.emit()
 		get_viewport().set_input_as_handled()
+		select_level.emit()

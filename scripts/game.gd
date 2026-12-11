@@ -24,8 +24,16 @@ const LEVELS := [
 		"time": 150.0, "target": 140, "grow": 12.0, "cols": 3, "rows": 3},
 	{"name": "Island", "theme": "island", "weather": "cloudy",
 		"weather_plan": [[0, "cloudy"], [50, "light_rain"], [120, "rain"]],
-		"time": 210.0, "target": 245, "grow": 15.0, "cols": 6, "rows": 4,
-		"scatter": 0.35, "seed": 3,
+		"time": 210.0, "target": 245, "grow": 15.0,
+		# small plots far apart: 2x2, 3x3, 1x3, 3x1, 2x2 and one more 3x1
+		"layout": [
+			"##.........#...",
+			"##...###...#...",
+			".....###...#...",
+			".....###.......",
+			".............##",
+			"...###..###..##",
+		],
 		"hostiles": {"kind": "gull", "first": 25.0, "every": 26.0, "flock": 2}},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
 		"weather_plan": [[0, "sunny"], [45, "dry"]],
@@ -77,7 +85,8 @@ const DIALOGUE := {
 		"gear": [
 			"One more thing... the seagulls here love to pick at the crops.",
 			"Take my old rifle. Don't worry, it only fires blanks! It just scares them off.",
-			"Face a bird and press F. After each shot it needs 5 seconds to reload.",
+			"Press F to fire. The bang carries far, so aim the way you face. Reloading takes 5 seconds.",
+			"Or just run up to them. Gulls fly off when you get close!",
 		],
 		"win": ["What a harvest! The whole island is cheering.", "Thank you, farmer!"],
 		"fail": ["The tide took your time away...", "The market will wait. Try again!"]},
@@ -153,6 +162,9 @@ const GROCER := [
 ]
 
 var current_level := 0
+var return_scene := ""       # set when the merchant is opened from the end menu
+var return_end := {}         # that end menu's result, so it can be shown again
+var end_kind_back := "win"
 var skip_intro_once := false   # set when a level is restarted with R
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0

@@ -125,9 +125,16 @@ func _select(i: int):
 	var d: Dictionary = Game.LEVELS[i]
 	info_title.text = "Level %d: %s" % [i + 1, d.get("name", "")]
 	var secs := int(d.time)
+	var cols_n := int(d.get("cols", 3))
+	var rows_n := int(d.get("rows", 3))
+	if d.has("layout"):
+		rows_n = d.layout.size()
+		cols_n = 1
+		for line in d.layout:
+			cols_n = maxi(cols_n, str(line).length())
 	info_sub.text = "Target %d coins  |  %d:%02d  |  %s  |  %d x %d plots" % [
-		d.target, secs / 60, secs % 60, Game.forecast(d), int(d.get("cols", 3)),
-		int(d.get("rows", 3))]
+		d.target, secs / 60, secs % 60, Game.forecast(d), cols_n,
+		rows_n]
 
 func _pick(i: int):
 	if not Game.unlocked(i):

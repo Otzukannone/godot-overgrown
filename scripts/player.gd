@@ -4,11 +4,19 @@ signal delivered(value)       # coins for everything in the bag
 signal message(text)          # short hint for the HUD
 signal bag_changed
 signal grocer_requested
+signal shot_fired
 
 const PIXEL_ART := preload("res://scripts/pixel_art.gd")
 const RIFLE_RELOAD := 5.0      # seconds between shots
 const AIM_CONE_DEG := 40.0     # a bird must be this close to straight ahead
-const AIM_RANGE := 620.0
+const SWAY_RANGE := 230.0      # plants this close lean away from the blast
+const AIM_RANGE := 1300.0      # the blast carries far; birds also flee if you just walk up
+const RAISE_T := 0.4           # seconds to bring the rifle up (you stand still, then it fires)
+const HOLSTER_T := 0.45        # seconds to lower it again (you can walk meanwhile)
+const EJECT_AT := 0.12         # the empty shell pops out this far into the holstering
+const R_IDLE := 0
+const R_RAISE := 1
+const R_HOLSTER := 2
 
 @export var speed := 170.0
 @export var reach := 70.0
@@ -26,6 +34,11 @@ var facing := Vector2.RIGHT    # the way we last walked
 var side := 1.0                # which way the sprite looks (1 right, -1 left)
 var rifle_art: Sprite2D
 var flash_t := 0.0
+var rstate := R_IDLE           # holstered / raising to fire / lowering again
+var rtime := 0.0
+var ejected := false
+var shells: Array = []         # spent 12 gauge shells lying around: dictionaries
+var smoke: Array = []          # puffs: [world position, velocity, life, max life, size]
 
 func _ready():
 	$Body.visible = false   # the old flat box
@@ -51,7 +64,8 @@ func set_character(theme_id: String):
 
 func set_rifle(on: bool):
 	has_rifle = on
-	rifle_art.visible = on
+	rstate = R_IDLE
+	rifle_art.visible = false
 
 func _physics_process(delta):
 	if reload_left > 0.0:
@@ -59,9 +73,22 @@ func _physics_process(delta):
 	if flash_t > 0.0:
 		flash_t = maxf(0.0, flash_t - delta)
 		queue_redraw()
+	if not smoke.is_empty():
+		for s in smoke:
+			s[0] += s[1] * delta
+			s[1] *= pow(0.25, delta)          # the blast slows quickly, then it just billows
+			s[1].y -= 14.0 * delta
+			s[2] -= delta
+		smoke = smoke.filter(func(s): return s[2] > 0.0)
+		queue_redraw()
+	_step_rifle(delta)
+	_step_shells(delta)
 	if frozen:
 		return
-	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	# while the rifle comes up you stand your ground
+	var dir := Vector2.ZERO
+	if rstate != R_RAISE:
+		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = Vector2(dir.x, dir.y * 0.6) * speed * speed_mul
 	move_and_slide()
 	# face the way we walk, and hop one art pixel with each step
@@ -77,9 +104,7 @@ func _physics_process(delta):
 	else:
 		walk_time = 0.0
 		art.position.y = base_y
-	# the rifle is held out in front, on the side we face
-	rifle_art.flip_h = side < 0.0
-	rifle_art.position = Vector2(side * 30.0, -26.0 + (art.position.y - base_y))
+	_pose_rifle(art.position.y - base_y)
 	if bounds.has_area():
 		position = position.clamp(bounds.position, bounds.end)
 
@@ -94,7 +119,7 @@ func _unhandled_input(event):
 		elif event.keycode == KEY_3:
 			_pick_seed("melon")
 		elif event.keycode == KEY_F:
-			_fire()
+			_start_fire()
 	if event.is_action_pressed("plant"):
 		var plot = _nearest("plots")
 		if plot:
@@ -102,45 +127,177 @@ func _unhandled_input(event):
 	elif event.is_action_pressed("interact"):
 		_interact()
 
-# Fire the blank rifle: it only works with a bird in front of us, and then takes 5s to reload.
-func _fire():
-	if not has_rifle:
+# F: take the rifle out, fire, put it away. Only when it has reloaded and isn't already out.
+func _start_fire():
+	if not has_rifle or rstate != R_IDLE:
 		return
 	if reload_left > 0.0:
 		message.emit("Reloading... %ds" % ceili(reload_left))
 		return
+	rstate = R_RAISE
+	rtime = 0.0
+
+func _step_rifle(delta: float):
+	if rstate == R_RAISE:
+		rtime += delta
+		if rtime >= RAISE_T:
+			_fire()
+			rstate = R_HOLSTER
+			rtime = 0.0
+			ejected = false
+	elif rstate == R_HOLSTER:
+		rtime += delta
+		if not ejected and rtime >= EJECT_AT:
+			ejected = true
+			_eject_shell()
+		if rtime >= HOLSTER_T:
+			rstate = R_IDLE
+
+# The rifle swings up from the hip to the shoulder, kicks when it fires, then drops back.
+func _pose_rifle(bob: float):
+	if rstate == R_IDLE:
+		rifle_art.visible = false
+		return
+	rifle_art.visible = true
+	rifle_art.flip_h = side < 0.0
+	var up := 1.0
+	var kick := 0.0
+	if rstate == R_RAISE:
+		up = smoothstep(0.0, 1.0, rtime / RAISE_T)
+	else:
+		up = 1.0 - smoothstep(0.0, 1.0, rtime / HOLSTER_T)
+		kick = maxf(0.0, 1.0 - rtime / 0.14) * 0.3
+	var hip := Vector2(side * 10.0, -10.0)
+	var aim := Vector2(side * 30.0, -26.0)
+	rifle_art.position = hip.lerp(aim, up) + Vector2(0.0, bob)
+	rifle_art.rotation = side * ((1.0 - up) * 1.45 - kick)
+
+# The empty red shell flips out of the rifle, bounces and lies there for a few seconds.
+func _eject_shell():
+	shells.append({"p": global_position + Vector2(side * 12.0, 0.0), "h": 26.0,
+		"vx": -side * randf_range(30.0, 70.0), "vy": randf_range(-14.0, 14.0),
+		"vh": randf_range(150.0, 210.0), "age": 0.0, "rest": false, "bounces": 0})
+	queue_redraw()
+
+func _step_shells(delta: float):
+	if shells.is_empty():
+		return
+	for sh in shells:
+		sh["age"] = float(sh["age"]) + delta
+		if sh["rest"]:
+			continue
+		sh["p"] = (sh["p"] as Vector2) + Vector2(float(sh["vx"]), float(sh["vy"])) * delta
+		sh["vh"] = float(sh["vh"]) - 700.0 * delta
+		sh["h"] = float(sh["h"]) + float(sh["vh"]) * delta
+		if float(sh["h"]) <= 0.0:
+			sh["h"] = 0.0
+			if int(sh["bounces"]) < 2 and float(sh["vh"]) < -80.0:
+				sh["vh"] = -float(sh["vh"]) * 0.35
+				sh["vx"] = float(sh["vx"]) * 0.5
+				sh["vy"] = float(sh["vy"]) * 0.5
+				sh["bounces"] = int(sh["bounces"]) + 1
+			else:
+				sh["rest"] = true
+	shells = shells.filter(func(sh): return float(sh["age"]) < 4.0)
+	queue_redraw()
+
+# The shot itself. A blank can't hurt a bird, but the bang and the blast of smoke scare off
+# every bird in the cone in front of us, however far away. It then takes 5s to reload.
+func _fire():
+	reload_left = RIFLE_RELOAD
+	flash_t = 0.14
+	_puff_smoke()
+	shot_fired.emit()
 	var muzzle := global_position + Vector2(0, -26)
-	var best = null
-	var best_dist := AIM_RANGE
+	var scared := 0
 	for g in get_tree().get_nodes_in_group("hostile"):
 		if not g.is_shootable():
 			continue
 		var to: Vector2 = g.global_position + Vector2(0, -20) - muzzle
-		var d := to.length()
-		if d > best_dist:
+		if to.length() > AIM_RANGE:
 			continue
-		if absf(rad_to_deg(facing.angle_to(to))) > AIM_CONE_DEG:
+		if absf(rad_to_deg(Vector2(side, 0.0).angle_to(to))) > AIM_CONE_DEG:
 			continue
-		best = g
-		best_dist = d
-	if best == null:
-		message.emit("Face a bird to shoot!")
-		return
-	reload_left = RIFLE_RELOAD
-	flash_t = 0.12
-	best.shoo(global_position)
-	message.emit("BANG! Blank round - shooed it off!")
+		g.shoo(global_position)
+		scared += 1
+	if scared > 0:
+		message.emit("BANG! Blank round - shooed %d bird%s off!" % [scared, "s" if scared > 1 else ""])
+	else:
+		message.emit("BANG! (blank round)")
+
+# A big blackpowder-style plume: a thick white-grey cloud that blasts forward, rolls
+# upward and lingers for a couple of seconds.
+func _puff_smoke():
+	var tip := global_position + Vector2(side * 64.0, -26.0)
+	for i in 38:
+		var spread := randf_range(-0.55, 0.55)
+		var speed := randf_range(40.0, 330.0)
+		var v := Vector2(side * speed * cos(spread), speed * sin(spread) - randf_range(0.0, 40.0))
+		var life := randf_range(1.1, 2.4)
+		smoke.append([tip + Vector2(randf_range(-8.0, 8.0), randf_range(-8.0, 8.0)), v, life, life,
+			randf_range(2.0, 4.0)])
+	# the plants right next to the gun are blown away from it
+	for p in get_tree().get_nodes_in_group("plots"):
+		if not p.has_crop():
+			continue
+		var d: float = p.global_position.distance_to(tip)
+		if d < SWAY_RANGE:
+			p.sway(side, 0.55 * (1.0 - d / SWAY_RANGE) + 0.1)
 
 func _draw():
+	var px := float(PIXEL_ART.PX_BIG)
+	for sh in shells:
+		_draw_shell(sh, px)
+	for s in smoke:
+		var p: Vector2 = to_local(s[0])
+		var age := 1.0 - float(s[2]) / float(s[3])
+		var sz := roundf((float(s[4]) + age * 5.0))
+		var warm := clampf(1.0 - age * 4.0, 0.0, 1.0)          # fresh smoke is a bit yellow
+		var grey := 0.95 - age * 0.3
+		var col := Color(grey, grey - 0.03 * warm * 0.0 - 0.06 * warm, grey - 0.14 * warm,
+			0.85 * (1.0 - age * age))
+		var cx := roundf(p.x / px) * px
+		var cy := roundf(p.y / px) * px
+		var w := sz * px
+		# a blocky puff: a square with the corners left out, so it reads as a cloud
+		draw_rect(Rect2(cx - w / 2.0, cy - w / 2.0 + px, w, w - 2.0 * px), col)
+		draw_rect(Rect2(cx - w / 2.0 + px, cy - w / 2.0, w - 2.0 * px, w), col)
+		if sz >= 4.0:
+			draw_rect(Rect2(cx - w / 4.0, cy - w / 4.0, w / 2.0, w / 2.0),
+				Color(col.r - 0.1, col.g - 0.1, col.b - 0.1, col.a * 0.6))   # a darker core
 	if flash_t <= 0.0:
 		return
-	var px := float(PIXEL_ART.PX_BIG)
 	var x := side * 62.0
-	var rects := [Rect2(0, -2, 3, 1), Rect2(1, -3, 2, 3), Rect2(3, -1, 3, 1), Rect2(0, 0, 2, 1)]
+	var rects := [Rect2(0, -3, 4, 1), Rect2(1, -4, 3, 3), Rect2(4, -2, 4, 1), Rect2(0, 0, 3, 1),
+		Rect2(2, -6, 1, 2), Rect2(2, 1, 1, 2), Rect2(5, -3, 2, 3)]
 	for r in rects:
 		var rr := Rect2(x + (r.position.x * px if side > 0 else -r.position.x * px - r.size.x * px),
 			-26.0 + r.position.y * px, r.size.x * px, r.size.y * px)
-		draw_rect(rr, Color("fff2a0") if r.position.x < 2.0 else Color("ff9a2a"))
+		draw_rect(rr, Color("fff2a0") if r.position.x < 3.0 else Color("ff9a2a"))
+
+func _draw_shell(sh: Dictionary, px: float):
+	var ground := to_local(sh["p"] as Vector2)
+	var h: float = sh["h"]
+	var age: float = sh["age"]
+	var fade := clampf(4.0 - age, 0.0, 1.0)
+	if h > 2.0:
+		draw_rect(Rect2(roundf(ground.x) - px, roundf(ground.y), px * 2.0, px * 0.5),
+			Color(0, 0, 0, 0.25 * fade))
+	var c := Vector2(roundf(ground.x / px) * px, roundf((ground.y - h) / px) * px)
+	var flat := true
+	if not sh["rest"]:
+		flat = int(age * 14.0) % 2 == 0       # it tumbles: flat, upright, flat...
+	var w := 14.0 if flat else 8.0
+	var t := 8.0 if flat else 14.0
+	draw_rect(Rect2(c.x - w / 2.0, c.y - t / 2.0, w, t), Color("3a0f0f", fade))
+	var body := Rect2(c.x - w / 2.0 + 1.0, c.y - t / 2.0 + 1.0, w - 2.0, t - 2.0)
+	draw_rect(body, Color("d3281e", fade))
+	if flat:
+		draw_rect(Rect2(body.position.x, body.position.y, body.size.x, 2.0), Color("f0594a", fade))
+		draw_rect(Rect2(body.end.x - 4.0, body.position.y, 4.0, body.size.y), Color("e0aa2c", fade))
+	else:
+		draw_rect(Rect2(body.position.x, body.position.y, 2.0, body.size.y), Color("f0594a", fade))
+		draw_rect(Rect2(body.position.x, body.end.y - 4.0, body.size.x, 4.0), Color("e0aa2c", fade))
 
 func _pick_seed(id: String):
 	if id != "tomato" and int(Game.upgrades.get(id, 0)) < 1:

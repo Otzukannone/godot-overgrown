@@ -20,6 +20,9 @@ var body_color := Color(0.23, 0.05, 0.0)    # the plow itself
 var crop: Node2D
 var crop_art: Sprite2D
 var soil_art: Sprite2D
+var sway_dir := 0.0       # which way a gun blast pushes the plant (-1 / 1)
+var sway_power := 0.0
+var sway_t := 99.0
 
 func _ready():
 	add_to_group("plots")
@@ -35,7 +38,19 @@ func _ready():
 	_make_crop()
 	_refresh()
 
+# The plant bends away from a nearby gun blast, then wobbles back upright.
+func sway(dir_x: float, power: float):
+	sway_dir = signf(dir_x)
+	sway_power = power
+	sway_t = 0.0
+
 func _process(delta):
+	if sway_t < 2.0:
+		sway_t += delta
+		var k := exp(-2.4 * sway_t) * cos(sway_t * 7.0)
+		crop.skew = sway_dir * sway_power * k * (1.0 - exp(-sway_t * 40.0))
+		if sway_t >= 2.0:
+			crop.skew = 0.0
 	if state != State.GROWING:
 		return
 	var mul := 1.0
