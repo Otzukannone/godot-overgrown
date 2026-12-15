@@ -13,7 +13,7 @@ const VISIBLE_LINES := 16
 const COLLAPSE_WITHIN := 1.5     # same line again within this many seconds: "x3" instead of a new line
 const COLORS := {
 	"SFX": "5fd7ff", "AMB": "5fd7ff", "GAME": "ffffff", "FARM": "7ddc5a", "SHOP": "ffd86a",
-	"WEATHER": "8fa8ff", "BIRD": "ff9a4a", "MSG": "d6d6d6", "SCENE": "c58aff",
+	"WEATHER": "8fa8ff", "BIRD": "ff9a4a", "BOMB": "ff6a3a", "MSG": "d6d6d6", "SCENE": "c58aff",
 }
 
 var entries: Array = []     # each: {"t": seconds, "cat": String, "text": String, "key": String, "n": int}

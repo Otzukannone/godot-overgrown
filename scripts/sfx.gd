@@ -64,6 +64,12 @@ const SOUNDS := {
 		"player/footstep_grass_3.wav"], "db": -4.0, "pitch": 0.08, "bus": "SFX"},
 	"tool_swap": {"files": ["player/tool_swap.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX"},
 
+	# ---- battleground: a mortar shell whistles in, then bursts (far = out in the background) ----
+	"mortar_whistle": {"files": ["battle/mortar_whistle.wav"], "db": -8.0, "pitch": 0.05,
+		"bus": "SFX"},
+	"mortar_boom": {"files": ["battle/mortar_boom.wav"], "db": -2.0, "pitch": 0.08, "bus": "SFX"},
+	"mortar_far": {"files": ["battle/mortar_boom.wav"], "db": -13.0, "pitch": 0.12, "bus": "SFX"},
+
 	# ---- merchant / grocer / bin ----
 	"coin_sell": {"files": ["merchant/coin_sell.wav"], "db": -8.0, "pitch": 0.04, "bus": "SFX"},
 	"coin_multi": {"files": ["merchant/coin_multi.wav"], "db": -7.0, "pitch": 0.04, "bus": "SFX"},

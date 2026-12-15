@@ -26,6 +26,8 @@ var sway_t := 99.0
 var wet_left := 0.0       # seconds a splash from the bucket still keeps this plot wet
 var dry_map := false      # desert levels: the soil starts dry until it is watered
 var wet_art: Sprite2D     # the wet look, faded in over the dry soil
+var destroyed := false    # blown up by a mortar: a crater, nothing can be planted here any more
+var crater_seed := 0
 const DRY_FADE := 8.0     # the soil dries out gradually over its last 8 seconds
 const WET_RIM_DARKEN := 0.1                  # the sandy border barely darkens, so neighbours blend
 const WET_BODY_MIX := 0.55                   # how far the soil goes from dry toward the green levels' dirt
@@ -118,6 +120,56 @@ func water() -> bool:
 
 func has_crop() -> bool:
 	return state != State.EMPTY
+
+# A mortar hit: the crop, the soil and the plot itself are gone. It leaves the "plots" group, so
+# planting, harvesting and the birds all ignore it from now on.
+func destroy():
+	if destroyed:
+		return
+	destroyed = true
+	state = State.EMPTY
+	wet_left = 0.0
+	remove_from_group("plots")
+	if soil_art:
+		soil_art.visible = false
+	if wet_art:
+		wet_art.visible = false
+	_refresh()   # hides the crop
+	crater_seed = randi()
+	queue_redraw()
+	GameLog.add("BOMB", "a plot was blown up")
+
+# The crater, drawn flat on the field like the soil was: a ragged scorched hole with a rim of
+# thrown-up dirt, in the same chunky blocks as the rest of the field.
+func _draw():
+	if not destroyed:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = crater_seed
+	var b := float(PIXEL_ART.PX) * 2.0
+	var half := 7   # 14 x 14 blocks of 8 px cover the 120 px plot
+	for gy in range(-half, half):
+		for gx in range(-half, half):
+			var c := Vector2((gx + 0.5) * b, (gy + 0.5) * b)
+			var d := c.length() / 56.0
+			var edge := 0.74 + rng.randf() * 0.26   # ragged edge
+			if d > edge:
+				continue
+			var col: Color
+			if d < 0.42:
+				col = Color("140b06")                                # the pit
+			elif d < 0.68:
+				col = Color("2a170a") if rng.randf() < 0.7 else Color("3a2110")   # scorched
+			else:
+				col = Color("4d2f16") if rng.randf() < 0.6 else Color("6a4524")   # thrown-up rim
+			draw_rect(Rect2(c - Vector2.ONE * b / 2.0, Vector2.ONE * b), col)
+	# a few bits of rock and shrapnel lying around the rim
+	for i in 4:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.7, 1.05) * 52.0
+		var spot := Vector2(cos(a), sin(a)) * r
+		draw_rect(Rect2(spot, Vector2.ONE * float(PIXEL_ART.PX)),
+			Color("6b6f75") if i % 2 == 0 else Color("2b2f33"))
 
 # A gull ate it: the plot goes back to empty soil.
 func eat() -> bool:

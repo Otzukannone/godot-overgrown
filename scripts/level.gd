@@ -20,6 +20,7 @@ const FENCE_FX := preload("res://scripts/fence_fx.gd")
 const TERRAIN_FX := preload("res://scripts/terrain_fx.gd")
 const GULL := preload("res://scripts/hostile.gd")
 const GUN_HUD := preload("res://scripts/gun_hud.gd")
+const MORTARS := preload("res://scripts/mortars.gd")
 
 @export var time_limit := 60.0
 @export var target_coins := 80
@@ -352,6 +353,11 @@ func _setup_systems(data: Dictionary):
 	if not hostile_cfg.is_empty():
 		p.set_rifle(true, str(hostile_cfg.get("weapon", "rifle")))
 		hostile_timer = float(hostile_cfg.get("first", 15.0))
+	var mortar_cfg: Dictionary = data.get("mortars", {})
+	if not mortar_cfg.is_empty():
+		var mortars = MORTARS.new()   # shells from the top right (the Battleground)
+		mortars.setup(self, mortar_cfg)
+		add_child(mortars)
 
 	var tint_layer := CanvasLayer.new()
 	tint_layer.layer = 0

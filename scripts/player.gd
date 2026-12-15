@@ -30,6 +30,10 @@ const SPLASH_RADIUS := Vector2(200.0, 105.0)
 const SWING_TIME := 0.6        # the whole swing: wind-up, swing, recover
 const SWING_RELEASE := 0.3     # the water leaves the bucket this far into the swing
 const STEP_EVERY := 0.32       # seconds between footstep sounds (faster boots = quicker steps)
+const STUN_TIME := 3.0         # a mortar blast knocks us down for this long
+const KNOCK_SPEED := 560.0     # how hard the blast throws us
+const KNOCK_TIME := 0.55       # the throw itself; for the rest of the stun we lie there dazed
+const GET_UP_TIME := 0.4       # standing back up at the end of the stun
 const R_IDLE := 0
 const R_RAISE := 1
 const R_HOLSTER := 2
@@ -54,6 +58,10 @@ var swing_targets: Array = []  # the plots this swing will soak
 var swing_center := Vector2.ZERO
 var drops: Array = []          # droplets: [ground pos, velocity, height, vertical speed, age, delay]
 var rings: Array = []          # ripples where water lands: [ground pos, age, size]
+var stun_left := 0.0          # seconds still knocked out by a blast (0 = fine)
+var knock_t := 0.0            # seconds since the blast hit
+var knock_vel := Vector2.ZERO
+var spin_dir := 1.0           # which way we tumble (away from the blast)
 var has_rifle := false
 var weapon := "rifle"          # "rifle" or "revolver"
 var reload_left := 0.0
@@ -118,6 +126,9 @@ func _physics_process(delta):
 		queue_redraw()   # the bucket bobs along with us
 	if frozen:
 		return
+	if stun_left > 0.0:
+		_step_stun(delta)   # thrown by a blast: no walking, no tools until we are up again
+		return
 	# while the rifle comes up you stand your ground
 	var dir := Vector2.ZERO
 	if rstate != R_RAISE and swing_t < 0.0:   # we stand still for the draw and the swing
@@ -147,7 +158,7 @@ func _physics_process(delta):
 		position = position.clamp(bounds.position, bounds.end)
 
 func _unhandled_input(event):
-	if frozen:
+	if frozen or stun_left > 0.0:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_1:
@@ -166,6 +177,68 @@ func _unhandled_input(event):
 			plot.plant(seed_id)
 	elif event.is_action_pressed("interact"):
 		_interact()
+
+# A mortar went off close by (`from` = where it landed): we are thrown away from it, tumble
+# over, and lie stunned for STUN_TIME seconds. A second blast while we are down does nothing.
+func blast_hit(from: Vector2):
+	if stun_left > 0.0:
+		return
+	var away := global_position - from
+	if away.length() < 6.0:
+		away = Vector2(1.0 if randf() < 0.5 else -1.0, 0.3)
+	spin_dir = signf(away.x) if absf(away.x) > 1.0 else 1.0
+	knock_vel = Vector2(away.x, away.y * 0.6).normalized() * KNOCK_SPEED
+	knock_t = 0.0
+	stun_left = STUN_TIME
+	swing_t = -1.0            # whatever we were doing is dropped
+	swing_fired = false
+	rstate = R_IDLE
+	rifle_art.visible = false
+	walk_time = 0.0
+	step_timer = 0.0
+	GameLog.add("GAME", "player hit by a blast, stunned for %.0fs" % STUN_TIME)
+	message.emit("Blown off your feet!")
+	queue_redraw()
+
+# The throw, the dazed lying-down, and getting back up. The sprite turns around our feet.
+func _step_stun(delta: float):
+	stun_left = maxf(0.0, stun_left - delta)
+	knock_t += delta
+	var tex: Texture2D = art.texture
+	var s := PIXEL_ART.PX_BIG
+	var feet_to_art := Vector2(-tex.get_width() * s / 2.0, -tex.get_height() * s)
+	var angle := 0.0
+	var lift := 0.0
+	if knock_t < KNOCK_TIME:
+		var k := knock_t / KNOCK_TIME
+		velocity = knock_vel * pow(1.0 - k, 1.5)
+		angle = spin_dir * (PI * 0.5 + TAU) * k   # tumbles over and ends up lying down
+		lift = sin(k * PI) * 70.0                  # tossed up, then back down
+	else:
+		velocity = Vector2.ZERO
+		angle = spin_dir * PI * 0.5                # lying there, dazed
+		if stun_left < GET_UP_TIME:
+			angle *= stun_left / GET_UP_TIME       # ... and getting back up
+	move_and_slide()
+	art.rotation = angle
+	art.position = feet_to_art.rotated(angle) + Vector2(0.0, -lift)
+	if stun_left <= 0.0:
+		art.rotation = 0.0
+		art.position = feet_to_art
+	if bounds.has_area():
+		position = position.clamp(bounds.position, bounds.end)
+	queue_redraw()
+
+# Little stars circling the head while we lie there.
+func _draw_stars(px: float):
+	var head := Vector2(spin_dir * art.texture.get_height() * PIXEL_ART.PX_BIG * 0.8, -20.0)
+	for i in 3:
+		var a := knock_t * 7.0 + i * TAU / 3.0
+		var c := head + Vector2(cos(a) * 28.0, sin(a) * 9.0 - 12.0)
+		var cx := roundf(c.x / px) * px
+		var cy := roundf(c.y / px) * px
+		draw_rect(Rect2(cx - px * 1.5, cy - px * 0.5, px * 3.0, px), Color("ffe14a"))
+		draw_rect(Rect2(cx - px * 0.5, cy - px * 1.5, px, px * 3.0), Color("ffe14a"))
 
 # F: take the rifle out, fire, put it away. Only when it has reloaded and isn't already out.
 func _start_fire():
@@ -304,6 +377,8 @@ func _draw():
 		_draw_bucket(px)
 	for sh in shells:
 		_draw_shell(sh, px)
+	if stun_left > GET_UP_TIME and knock_t >= KNOCK_TIME:
+		_draw_stars(px)
 	for s in smoke:
 		var p: Vector2 = to_local(s[0])
 		var age := 1.0 - float(s[2]) / float(s[3])
