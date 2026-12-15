@@ -17,6 +17,8 @@ var shake_power := 0.0
 
 # A short screen shake (the rifle kick). It moves in whole 3px steps to stay pixel-crisp.
 func shake(power := 10.0, time := 0.3):
+	if not Game.options.get("shake", true):
+		return   # turned off in Options
 	shake_power = power
 	shake_time = time
 	shake_total = time

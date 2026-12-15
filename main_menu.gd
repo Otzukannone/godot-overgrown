@@ -219,7 +219,6 @@ func _build_slots():
 	slot_back = UI.wood_button("BACK", 30)
 	UI.place(slot_back, 540, 580, 200, 70)
 	slot_back.pressed.connect(show_screen.bind("menu"))
-	slot_back.set_meta("sfx", "ui_back")
 	root.add_child(slot_back)
 	for i in cards.size():
 		var n := cards.size()
@@ -283,6 +282,8 @@ func _ask_delete(i: int):
 			show_screen("menu"), "slots")
 
 # ---------- options ----------
+# One wooden row per entry in Game.OPTION_DEFS. Enter / click steps the setting forward,
+# Left / Right step it back / forward.
 func _build_options():
 	var root: Control = screens["options"]
 	var dim := ColorRect.new()
@@ -291,43 +292,50 @@ func _build_options():
 	root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var title := UI.label("OPTIONS", 56, Color("facc15"), 10)
-	UI.place(title, 290, 60, 700, 80)
+	UI.place(title, 290, 28, 700, 80)
 	root.add_child(title)
-	var rows := [["fullscreen", "Fullscreen"], ["flash", "Lightning flash"]]
-	for i in rows.size():
+	var hint := UI.label("Enter / click to change     Left / Right to adjust", 20, Color.WHITE, 4)
+	UI.place(hint, 290, 108, 700, 30)
+	root.add_child(hint)
+	var ordered: Array[Button] = []
+	for i in Game.OPTION_DEFS.size():
+		var def: Dictionary = Game.OPTION_DEFS[i]
 		var b := UI.wood_button("", 32)
-		UI.place(b, 380, 220 + i * 100, 520, 72)
-		b.pressed.connect(_toggle_option.bind(rows[i][0]))
+		UI.place(b, 380, 150 + i * 78, 520, 64)
+		b.pressed.connect(_change_option.bind(def.key, 1))
+		b.gui_input.connect(_option_gui_input.bind(def.key))
 		root.add_child(b)
-		b.set_meta("title", rows[i][1])
-		option_buttons[rows[i][0]] = b
+		option_buttons[def.key] = b
+		ordered.append(b)
 	option_back = UI.wood_button("BACK", 30)
-	UI.place(option_back, 540, 480, 200, 70)
+	UI.place(option_back, 540, 636, 200, 64)
 	option_back.pressed.connect(show_screen.bind("menu"))
-	option_back.set_meta("sfx", "ui_back")
 	root.add_child(option_back)
-	var fs: Button = option_buttons["fullscreen"]
-	var fl: Button = option_buttons["flash"]
-	fs.focus_neighbor_bottom = fs.get_path_to(fl)
-	fs.focus_neighbor_top = fs.get_path_to(option_back)
-	fl.focus_neighbor_top = fl.get_path_to(fs)
-	fl.focus_neighbor_bottom = fl.get_path_to(option_back)
-	option_back.focus_neighbor_top = option_back.get_path_to(fl)
-	option_back.focus_neighbor_bottom = option_back.get_path_to(fs)
-	for b in [fs, fl, option_back]:
+	ordered.append(option_back)
+	for i in ordered.size():
+		var b := ordered[i]
+		b.focus_neighbor_top = b.get_path_to(ordered[(i + ordered.size() - 1) % ordered.size()])
+		b.focus_neighbor_bottom = b.get_path_to(ordered[(i + 1) % ordered.size()])
 		b.focus_neighbor_left = NodePath(".")
 		b.focus_neighbor_right = NodePath(".")
 
 func _refresh_options():
-	for key in option_buttons:
-		var b: Button = option_buttons[key]
-		b.text = "%s:  %s" % [b.get_meta("title"), "ON" if Game.options.get(key, false) else "OFF"]
+	for def in Game.OPTION_DEFS:
+		var b: Button = option_buttons[def.key]
+		b.text = Game.option_text(def)
 
-func _toggle_option(key: String):
-	Game.options[key] = not Game.options.get(key, false)
-	Game.save_options()
-	Game.apply_options()
+func _change_option(key: String, dir: int):
+	Game.cycle_option(key, dir)
 	_refresh_options()
+
+# Left / Right on a focused row adjusts it (this runs before the focus navigation).
+func _option_gui_input(event: InputEvent, key: String):
+	if event.is_action_pressed("ui_left"):
+		_change_option(key, -1)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_right"):
+		_change_option(key, 1)
+		get_viewport().set_input_as_handled()
 
 # ---------- confirm dialog ----------
 func _build_dialog():
@@ -357,7 +365,6 @@ func _build_dialog():
 	dialog_no = UI.wood_button("NO", 30)
 	UI.place(dialog_no, 680, 370, 170, 66)
 	dialog_no.pressed.connect(_close_dialog.bind(false))
-	dialog_no.set_meta("sfx", "ui_back")
 	dialog.add_child(dialog_no)
 	dialog_yes.focus_neighbor_left = dialog_yes.get_path_to(dialog_no)
 	dialog_yes.focus_neighbor_right = dialog_yes.get_path_to(dialog_no)
@@ -397,10 +404,8 @@ func _lock_focus(lock: bool):
 func _unhandled_input(event):
 	if event.is_action_pressed("ui_cancel"):
 		if dialog.visible:
-			Sfx.play("ui_back")
 			_close_dialog(false)
 		elif current != "menu":
-			Sfx.play("ui_back")
 			show_screen("menu")
 		get_viewport().set_input_as_handled()
 	elif current == "slots" and slot_mode == "load" and not dialog.visible \

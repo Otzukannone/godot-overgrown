@@ -9,6 +9,18 @@ const MAX_COLS := 18   # plots across (left to right)
 const MAX_ROWS := 6    # plots deep (top to bottom)
 const START_MONEY := 30
 const OPTIONS_PATH := "user://options.json"
+# The rows of the Options screen, top to bottom. "toggle" is ON/OFF; "choice" cycles through
+# "choices" (shown as "labels"). To add a setting: put its default in `options` below, add a
+# row here, and read Game.options[key] wherever it should take effect.
+const OPTION_DEFS := [
+	{"key": "fullscreen", "title": "Fullscreen", "type": "toggle"},
+	{"key": "vsync", "title": "VSync", "type": "toggle"},
+	{"key": "pixel", "title": "Pixel filter", "type": "choice",
+		"choices": [0, 3, 4, 2], "labels": ["OFF", "3 PX", "4 PX", "2 PX"]},
+	{"key": "flash", "title": "Lightning flash", "type": "toggle"},
+	{"key": "shake", "title": "Screen shake", "type": "toggle"},
+	{"key": "weather_fx", "title": "Weather effects", "type": "toggle"},
+]
 
 # "theme" picks colors and the animated backdrop (see THEMES).
 # "weather" is how the level starts; "weather_plan" changes it as the match goes on:
@@ -181,12 +193,15 @@ var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
 var upgrades := {"bag": 0, "boots": 0, "fert": 0, "corn": 0, "melon": 0}
 var boosts := {"drink": false, "time": false}   # bought for the next level
 var seed_id := "tomato"
-var options := {"fullscreen": false, "flash": true, "pixel": 0}
+var options := {"fullscreen": false, "vsync": true, "pixel": 0, "flash": true,
+	"shake": true, "weather_fx": true}
+var pixel_fx: Node   # the blocky-look layer, so changing "pixel" can refresh it at once
 
 func _ready():
 	load_options()
 	apply_options()
-	add_child(PIXEL_FX.new())   # blocky look for everything
+	pixel_fx = PIXEL_FX.new()
+	add_child(pixel_fx)   # blocky look for everything
 	_use_pixel_font()
 
 # One pixel font for every label and button, drawn without smoothing.
@@ -320,6 +335,35 @@ func apply_options():
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if options.get("fullscreen", false) \
 		else DisplayServer.WINDOW_MODE_WINDOWED
 	DisplayServer.window_set_mode(mode)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED \
+		if options.get("vsync", true) else DisplayServer.VSYNC_DISABLED)
+	if pixel_fx != null and is_instance_valid(pixel_fx):
+		pixel_fx.apply()
+
+# What the Options screen shows for one row, e.g. "Fullscreen:  ON".
+func option_text(def: Dictionary) -> String:
+	var shown := ""
+	if def.type == "choice":
+		var vals: Array = def["choices"]
+		var i: int = vals.find(int(options.get(def.key, vals[0])))
+		shown = str(def["labels"][maxi(i, 0)])
+	else:
+		shown = "ON" if options.get(def.key, false) else "OFF"
+	return "%s:  %s" % [def.title, shown]
+
+# Steps one setting (dir = 1 next / -1 previous), then saves and applies it.
+func cycle_option(key: String, dir := 1):
+	for def in OPTION_DEFS:
+		if def.key != key:
+			continue
+		if def.type == "choice":
+			var vals: Array = def["choices"]
+			var i := maxi(vals.find(int(options.get(key, vals[0]))), 0)
+			options[key] = vals[wrapi(i + dir, 0, vals.size())]
+		else:
+			options[key] = not options.get(key, false)
+	save_options()
+	apply_options()
 
 # ---------- merchant ----------
 func shop_owned(item: Dictionary) -> int:
@@ -347,7 +391,6 @@ func buy_shop(i: int) -> String:
 	else:
 		upgrades[item.id] = int(upgrades[item.id]) + 1
 	save_game()
-	GameLog.add("SHOP", "merchant: bought %s" % str(item.name))
 	return "Bought: " + str(item.name)
 
 # Called when a level starts: hands over the one-shot boosts and clears them.
