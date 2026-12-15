@@ -65,8 +65,15 @@ const LEVELS := [
 		"scatter": 0.35, "seed": 11},
 	{"name": "Battleground", "theme": "battle", "weather": "storm",
 		"weather_plan": [[0, "cloudy"], [90, "storm"]],
-		# the biggest field the game allows (18 x 6 = 108 plots): no "scatter", so every cell is a plot
-		"time": 355.0, "target": 665, "grow": 20.0, "cols": 18, "rows": 6,
+		"time": 355.0, "target": 665, "grow": 20.0,
+		"layout": [
+			"#####.#####.######",
+			"#####.#####.######",
+			"#####.#####.######",
+			"#####.#####.######",
+			"#####.#####.######",
+			"#####.#####.######",
+		],
 		# mortar shells drop from the top right (see scripts/mortars.gd):
 		# "first" = seconds until the first one, "every" = seconds between shells (+-25%),
 		# "field" = share of the shells that land in the field (the rest burst in the background),
