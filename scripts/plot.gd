@@ -23,6 +23,13 @@ var soil_art: Sprite2D
 var sway_dir := 0.0       # which way a gun blast pushes the plant (-1 / 1)
 var sway_power := 0.0
 var sway_t := 99.0
+var wet_left := 0.0       # seconds a splash from the bucket still keeps this plot wet
+var dry_map := false      # desert levels: the soil starts dry until it is watered
+var wet_art: Sprite2D     # the wet look, faded in over the dry soil
+const DRY_FADE := 8.0     # the soil dries out gradually over its last 8 seconds
+const WET_RIM_DARKEN := 0.1                  # the sandy border barely darkens, so neighbours blend
+const WET_BODY_MIX := 0.55                   # how far the soil goes from dry toward the green levels' dirt
+const WILT_TINT := Color(1.0, 0.8, 0.42)     # a thirsty crop turns yellow
 
 func _ready():
 	add_to_group("plots")
@@ -36,7 +43,26 @@ func _ready():
 	add_child(soil_art)
 	move_child(soil_art, 0)
 	_make_crop()
+	dry_map = level != null and bool(level.get("watering"))
+	if dry_map:
+		# wet soil = halfway to the dark dirt of the green levels; the sand border only darkens a touch
+		wet_art = Sprite2D.new()
+		wet_art.texture = PIXEL_ART.plot(rim_color.darkened(WET_RIM_DARKEN),
+			body_color.lerp(Game.THEMES["green"].soil, WET_BODY_MIX))
+		wet_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		wet_art.scale = Vector2.ONE * PIXEL_ART.PX
+		wet_art.modulate.a = 0.0
+		add_child(wet_art)
+		move_child(wet_art, 1)
+		_paint_soil()
 	_refresh()
+
+# Wet soil fades in over the dry soil, and out again as the water dries up.
+func _paint_soil():
+	var wet := clampf(wet_left / DRY_FADE, 0.0, 1.0)
+	if wet_art:
+		wet_art.modulate.a = wet
+	crop_art.modulate = WILT_TINT.lerp(Color.WHITE, wet) if dry_map else Color.WHITE
 
 # The plant bends away from a nearby gun blast, then wobbles back upright.
 func sway(dir_x: float, power: float):
@@ -51,11 +77,14 @@ func _process(delta):
 		crop.skew = sway_dir * sway_power * k * (1.0 - exp(-sway_t * 40.0))
 		if sway_t >= 2.0:
 			crop.skew = 0.0
+	if wet_left > 0.0:
+		wet_left -= delta
+		_paint_soil()
 	if state != State.GROWING:
 		return
 	var mul := 1.0
 	if level and level.has_method("grow_mul"):
-		mul = level.grow_mul()
+		mul = level.grow_mul(wet_left > 0.0)
 	age += delta * mul
 	if age >= need:
 		state = State.READY
@@ -74,6 +103,17 @@ func plant(id: String) -> bool:
 	GameLog.add("FARM", "planted %s" % id)
 	Sfx.play("dig")
 	Sfx.play("plant_seed", 0.12)
+	return true
+
+# The bucket waters the ground: any plot that is not wet right now (empty ones too).
+func can_water() -> bool:
+	return wet_left <= 0.0
+
+func water() -> bool:
+	if not can_water():
+		return false
+	wet_left = Game.WATER_TIME
+	_paint_soil()
 	return true
 
 func has_crop() -> bool:
@@ -126,6 +166,8 @@ func _make_crop():
 	crop_parent.add_child(crop)
 
 func _refresh():
+	if dry_map and crop_art != null:
+		_paint_soil()
 	match state:
 		State.EMPTY:
 			crop.visible = false

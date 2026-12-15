@@ -26,6 +26,7 @@ const OPTION_DEFS := [
 # "weather" is how the level starts; "weather_plan" changes it as the match goes on:
 # [[seconds_played, "weather"], ...]. Weathers: sunny, clear, cloudy, light_rain, rain,
 # storm, dry, snow. "grow" = seconds a tomato needs at normal speed.
+# "watering": true -> a well and a bucket: E at the well fills it, Q splashes the crops.
 # Field shape: "cols" x "rows" (never bigger than MAX_COLS x MAX_ROWS).
 #   "scatter": 0.35 + "seed": 7  -> that share of the cells is left empty, in groups
 #                                  (blocks of plots with open ground between them)
@@ -47,10 +48,15 @@ const LEVELS := [
 			"...###..###..##",
 		],
 		"hostiles": {"kind": "gull", "first": 25.0, "every": 26.0, "flock": 2}},
-	{"name": "Dry Lands", "theme": "desert", "weather": "dry",
+	{"name": "Dry Lands", "theme": "desert", "weather": "dry", "watering": true,
 		"weather_plan": [[0, "sunny"], [45, "dry"]],
 		"time": 240.0, "target": 390, "grow": 18.0, "cols": 10, "rows": 5,
-		"scatter": 0.35, "seed": 7,
+		"scatter": 0.35, "seed": 7},
+	# the same desert, but crows and a revolver, and a bigger field
+	{"name": "Wild West", "theme": "desert", "weather": "dry", "watering": true,
+		"weather_plan": [[0, "sunny"], [40, "dry"]],
+		"time": 270.0, "target": 435, "grow": 18.5, "cols": 12, "rows": 5,
+		"scatter": 0.35, "seed": 9,
 		"hostiles": {"kind": "crow", "weapon": "revolver", "first": 30.0, "every": 28.0,
 			"flock": 2}},
 	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
@@ -106,9 +112,18 @@ const DIALOGUE := {
 		"fail": ["The tide took your time away...", "The market will wait. Try again!"]},
 	2: {"name": "Desert Trader", "shirt": Color("b45309"), "bearded": false,
 		"intro": [
-			"Not a cloud in sight. Crops grow slowly out here.",
-			"The grocer sells rain: call the Pawang, or buy cloud seeding if you can spare the coins.",
-			"Stand on the teal pad and press E to shop.",
+			"Welcome to the Dry Lands. Not a cloud in sight, and the soil is parched.",
+			"Crops barely grow in dry soil, so water the plots: stand on the blue pad and press E to fill your bucket.",
+			"Then press Q to swing it. One splash soaks four or five plots in front of you!",
+			"The grocer also sells rain, if you can spare the coins.",
+		],
+		"win": ["A full bin, and the crops are green!", "Thank you. You made the desert bloom."],
+		"fail": ["The sun won this round...", "Try again, and keep that bucket busy."]},
+	3: {"name": "Sheriff", "shirt": Color("7c4a21"), "bearded": true,
+		"intro": [
+			"Welcome to the Wild West, partner. Same sun, same dust, bigger field.",
+			"You know the drill: fill your bucket at the well (E) and swing it over the plots (Q).",
+			"The grocer sells rain too, if you can spare the coins.",
 		],
 		"gear_item": "revolver",
 		"gear": [
@@ -117,9 +132,9 @@ const DIALOGUE := {
 			"Press F to draw and fire. You stand still while you draw, then it goes back in the holster.",
 			"Or just run up to them. Crows fly off when you get close!",
 		],
-		"win": ["Rain and a full bin. Beautiful!", "Thank you. You made the desert bloom."],
-		"fail": ["The sun won this round...", "Try again, and maybe buy some rain."]},
-	3: {"name": "Snow Keeper", "shirt": Color("2563a8"), "bearded": true,
+		"win": ["Rain and a full bin. Beautiful!", "Thank you. You tamed the Wild West."],
+		"fail": ["The sun won this round...", "Try again, and watch those crows."]},
+	4: {"name": "Snow Keeper", "shirt": Color("2563a8"), "bearded": true,
 		"intro": [
 			"Welcome to Frostbite Valley. Everything grows slowly in the cold.",
 			"The grocer sells a Heater Fire. It melts the cold away for a short while.",
@@ -127,7 +142,7 @@ const DIALOGUE := {
 		],
 		"win": ["The valley is green under the snow!", "Thank you. Warm soup is on me."],
 		"fail": ["The frost won this time...", "Light the heater earlier, and try again."]},
-	4: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
+	5: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
 		"intro": [
 			"The front line has passed, but the town still needs food.",
 			"Storms and mud will slow you down, and the sky will not stay quiet.",
@@ -151,6 +166,16 @@ const WEATHER_GROW := {
 	"sunny": 1.15, "clear": 1.0, "cloudy": 0.9, "light_rain": 1.15,
 	"rain": 1.3, "storm": 1.2, "dry": 0.6, "snow": 0.5,
 }
+# Bucket (levels with "watering": true). The soil is dry there: a plot nobody has watered grows
+# at only PARCHED_GROW of its normal speed. One swing (Q) = one splash = up to SPLASH_PLOTS
+# dry plots in the splash area in front of the player. The bucket holds BUCKET_BASE splashes
+# per fill (+1 per "Bigger Bucket" upgrade, so 5 at most). A watered plot grows at WATER_GROW
+# speed (instead of the weather's, if that is slower) for WATER_TIME seconds, then dries again.
+const BUCKET_BASE := 3
+const SPLASH_PLOTS := 5
+const PARCHED_GROW := 0.4
+const WATER_TIME := 60.0
+const WATER_GROW := 1.4
 const WEATHER_TINT := {
 	"sunny": Color(1.0, 0.95, 0.7, 0.06), "cloudy": Color(0.5, 0.55, 0.62, 0.18),
 	"light_rain": Color(0.3, 0.4, 0.6, 0.12), "rain": Color(0.15, 0.25, 0.5, 0.22),
@@ -163,6 +188,7 @@ const SHOP := [
 	{"id": "bag", "name": "Bigger Bag (+1 slot)", "base": 70, "limit": 3},
 	{"id": "boots", "name": "Fast Boots (+6% speed)", "base": 60, "limit": 3},
 	{"id": "fert", "name": "Fertilizer (+6% growth)", "base": 80, "limit": 3},
+	{"id": "bucket", "name": "Bigger Bucket (+1 splash per fill)", "base": 90, "limit": 2},
 	{"id": "corn", "name": "Corn Seeds (key 2)", "base": 100, "limit": 1},
 	{"id": "melon", "name": "Melon Seeds (key 3)", "base": 250, "limit": 1},
 	{"id": "drink", "name": "Energy Drink (+12% speed, next level)", "base": 35, "limit": 1,
@@ -190,7 +216,7 @@ var skip_intro_once := false   # set when a level is restarted with R
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0
 var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
-var upgrades := {"bag": 0, "boots": 0, "fert": 0, "corn": 0, "melon": 0}
+var upgrades := {"bag": 0, "boots": 0, "fert": 0, "bucket": 0, "corn": 0, "melon": 0}
 var boosts := {"drink": false, "time": false}   # bought for the next level
 var seed_id := "tomato"
 var options := {"fullscreen": false, "vsync": true, "pixel": 0, "flash": true,
@@ -254,7 +280,7 @@ func new_game(n: int):
 	current_slot = n
 	money = START_MONEY
 	stars = {}
-	upgrades = {"bag": 0, "boots": 0, "fert": 0, "corn": 0, "melon": 0}
+	upgrades = {"bag": 0, "boots": 0, "fert": 0, "bucket": 0, "corn": 0, "melon": 0}
 	boosts = {"drink": false, "time": false}
 	seed_id = "tomato"
 	save_game()

@@ -51,6 +51,9 @@ const SOUNDS := {
 	"harvest_crunch": {"files": ["farming/harvest_crunch.wav"], "db": 0.0, "pitch": 0.06,
 		"bus": "SFX"},
 	"water": {"files": ["farming/water.wav"], "db": -2.0, "pitch": 0.0, "bus": "SFX"},
+	# the bucket reuses the water sound: filling it is lower and quieter, the splash is the wet one
+	"bucket_fill": {"files": ["farming/water.wav"], "db": -9.0, "pitch": 0.12, "bus": "SFX"},
+	"splash": {"files": ["farming/water.wav"], "db": -2.0, "pitch": 0.06, "bus": "SFX"},
 	# in the pack but NOT used anywhere yet (see README_AUDIO.md): "till_soil", "plant_grow"
 	"till_soil": {"files": ["farming/till_soil.wav"], "db": -4.0, "pitch": 0.05, "bus": "SFX"},
 	"plant_grow": {"files": ["farming/plant_grow.wav"], "db": -12.0, "pitch": 0.05, "bus": "SFX",

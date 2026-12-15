@@ -79,11 +79,13 @@ func _process(delta):
 		if toast_time <= 0.0:
 			toast.visible = false
 
-# Level circles zig-zag along the dotted path, four per row.
+# Level circles zig-zag along the dotted path, up to six per row.
 func _pos(i: int) -> Vector2:
-	var col := i % 5
-	var row := floori(i / 5.0)
-	return Vector2(170.0 + col * 235.0, 380.0 + row * 210.0 + (-50.0 if col % 2 == 1 else 50.0))
+	var per_row := 6
+	var step := 190.0 if Game.LEVELS.size() > 5 else 235.0
+	var col := i % per_row
+	var row := floori(float(i) / per_row)
+	return Vector2(150.0 + col * step, 380.0 + row * 210.0 + (-50.0 if col % 2 == 1 else 50.0))
 
 func _make_level_button(i: int):
 	var p := _pos(i)

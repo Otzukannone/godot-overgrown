@@ -20,6 +20,7 @@ Buses `SFX`, `UI` and `Ambience` are created at startup.
 | crop_ready | a crop finishes growing (max once per 0.15 s) |
 | harvest_pop / harvest_crunch | harvesting: tomato = pop, corn and melon = crunch |
 | water | rain starts (forecast, Pawang, cloud seeding, storm) |
+| bucket_fill / splash | fill the bucket at the well (E) / swing it with Q, the moment the water leaves (both reuse water.wav) |
 | footstep_grass_1..3 | walking, every 0.32 s (faster with boots) |
 | tool_swap | switching seed with 1 / 2 / 3 |
 | coin_sell / coin_multi | delivering to the bin: 1-2 crops / 3+ crops |

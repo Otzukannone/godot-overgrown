@@ -66,6 +66,7 @@ var fence_x := 0.0            # where the fence starts (at the cliff)
 var cells := {}               # which grid cells hold a plot: Vector2i -> true
 var end_kind := "win"
 var end_result := {}
+var watering := false         # dry map: plots start dry, bucket + well (from the level data)
 
 func _ready():
 	var data = Game.LEVELS[Game.current_level]
@@ -83,6 +84,7 @@ func _ready():
 	cols = clampi(cols, 1, Game.MAX_COLS)
 	rows = clampi(rows, 1, Game.MAX_ROWS)
 	cells = _plot_cells(data, layout)
+	watering = bool(data.get("watering", false))
 	theme_id = str(data.get("theme", "green"))
 	theme = Game.THEMES[theme_id]
 	$Player.set_character(theme_id)
@@ -175,6 +177,8 @@ func _build_world():
 	var sx_bot: float = (plots.get_global_transform() * Vector2(xe, y_bot)).x
 	var left := maxf(sx_top, sx_bot) + 40.0
 	_make_grocer(Vector2(maxf($Player.position.x - 350.0, left + 70.0), spawn_y))
+	if watering:
+		_make_well($Player.position + Vector2(175, 0))
 	# the fence starts at the cliff
 	fence_x = sx_top
 
@@ -316,6 +320,7 @@ func _update_hud():
 	hud.set_coins(coins, target_coins)
 	hud.set_bag(p.bag.size(), p.max_bag)
 	hud.set_seed(p.seed_id)
+	hud.set_bucket(p.water_enabled, p.water_left, p.water_cap)
 	var w := weather()
 	var weather_text := w.replace("_", " ").to_upper()
 	if rain_timer > 0.0 and w == "rain":
@@ -340,6 +345,8 @@ func _setup_systems(data: Dictionary):
 	p.message.connect(show_toast)
 	p.bag_changed.connect(_update_hud)
 	p.grocer_requested.connect(_open_grocer)
+	p.water_changed.connect(_update_hud)
+	p.water_enabled = watering
 	p.shot_fired.connect(func(power: float): cam.shake(12.0 * power, 0.3))
 	hostile_cfg = data.get("hostiles", {})
 	if not hostile_cfg.is_empty():
@@ -502,12 +509,17 @@ func _grouped_cells(seed_value: int, scatter: float) -> Dictionary:
 	return best
 
 # How fast crops grow right now (upgrades x weather x grocer mix).
-func grow_mul() -> float:
+# `wet` = the plot was splashed with the bucket. On a dry map a plot that was not is parched.
+func grow_mul(wet := false) -> float:
 	var m := 1.0 + 0.06 * int(Game.upgrades.get("fert", 0))
 	var w := weather()
 	var factor := float(Game.WEATHER_GROW.get(w, 1.0))
 	if w == "snow" and heat_timer > 0.0:
 		factor = 1.0   # the heater fire keeps the cold away
+	if wet:
+		factor = maxf(factor, Game.WATER_GROW)   # a splash from the bucket beats a dry sky
+	elif watering:
+		factor *= Game.PARCHED_GROW              # dry soil: barely anything grows
 	m *= factor
 	if lb.get("fert", false):
 		m *= 1.25
@@ -524,6 +536,8 @@ func _refresh_stats():
 	elif weather() == "snow":
 		m *= 0.9   # snow drifts
 	$Player.speed_mul = m
+	$Player.water_cap = Game.BUCKET_BASE + int(Game.upgrades.get("bucket", 0))
+	$Player.water_left = mini($Player.water_left, $Player.water_cap)
 	$Player.max_bag = 4 + int(Game.upgrades.get("bag", 0)) + (2 if lb.get("bag", false) else 0)
 	_update_hud()
 
@@ -620,6 +634,33 @@ func _make_grocer(spot: Vector2):
 	$FieldPlane.add_child(pad)
 	pad.position = $FieldPlane.to_local(spot)
 	_make_sign("GROCER", spot)
+
+# A blue pad with a water mark, like the bin: stand on it and press E to fill the bucket.
+func _make_well(spot: Vector2):
+	var pad := Node2D.new()
+	pad.add_to_group("well")
+	var rim := ColorRect.new()
+	rim.color = Color(0.08, 0.22, 0.42)
+	rim.position = Vector2(-60, -60)
+	rim.size = Vector2(120, 120)
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(rim)
+	var body := ColorRect.new()
+	body.color = Color(0.25, 0.58, 0.95)
+	body.position = Vector2(-40, -40)
+	body.size = Vector2(80, 80)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(body)
+	for i in 3:   # three light ripples
+		var ripple := ColorRect.new()
+		ripple.color = Color(0.72, 0.89, 1.0)
+		ripple.position = Vector2(-26 + i * 6, -22 + i * 22)
+		ripple.size = Vector2(40, 6)
+		ripple.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_child(ripple)
+	$FieldPlane.add_child(pad)
+	pad.position = $FieldPlane.to_local(spot)
+	_make_sign("WELL", spot)
 
 # Standing text above a pad so you can tell what it is.
 func _make_sign(text: String, spot: Vector2):

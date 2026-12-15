@@ -13,6 +13,8 @@ var time_label: Label
 var coin_label: Label
 var bag_label: Label
 var weather_label: Label
+var bucket_plaque: Panel
+var bucket_label: Label
 var slots: Array[Panel] = []
 var packets: Array = []
 var locks: Array = []
@@ -39,6 +41,17 @@ func _ready():
 	bag_label = UI.label("Bag 0/4", 28, Color.WHITE, 5, EDGE)
 	UI.place(bag_label, 16, 14, 210, 48)
 	add_child(bag_label)
+	# bucket (only on the watering levels)
+	bucket_plaque = Panel.new()
+	bucket_plaque.add_theme_stylebox_override("panel", UI.box(WOOD, EDGE, 5, 10))
+	UI.place(bucket_plaque, 16, 68, 260, 40)
+	bucket_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bucket_plaque.visible = false
+	add_child(bucket_plaque)
+	bucket_label = UI.label("", 22, Color.WHITE, 5, EDGE)
+	UI.place(bucket_label, 16, 68, 260, 40)
+	bucket_label.visible = false
+	add_child(bucket_label)
 	# seed slots
 	for i in 4:
 		var slot := Panel.new()
@@ -105,6 +118,16 @@ func set_coins(coins: int, target: int):
 
 func set_bag(count: int, capacity: int):
 	bag_label.text = "Bag %d/%d" % [count, capacity]
+
+func set_bucket(enabled: bool, splashes: int, capacity: int):
+	bucket_plaque.visible = enabled
+	bucket_label.visible = enabled
+	if not enabled:
+		return
+	bucket_label.text = ("Bucket %d/%d  Q: splash" % [splashes, capacity]) if splashes > 0 \
+		else "Bucket empty  E: well"
+	bucket_label.add_theme_color_override("font_color",
+		Color("9fd8ff") if splashes > 0 else Color("d6d6d6"))
 
 func set_weather(text: String):
 	weather_label.text = text

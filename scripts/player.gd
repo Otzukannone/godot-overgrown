@@ -5,6 +5,7 @@ signal message(text)          # short hint for the HUD
 signal bag_changed
 signal grocer_requested
 signal shot_fired(power)
+signal water_changed
 
 const PIXEL_ART := preload("res://scripts/pixel_art.gd")
 const RIFLE_RELOAD := 5.0      # seconds between shots
@@ -21,6 +22,13 @@ const WEAPONS := {
 	"revolver": {"raise": 0.3, "holster": 0.4, "muzzle": 44.0, "puffs": 22, "speed": 230.0,
 		"power": 0.6, "hip": Vector2(10, -8), "aim": Vector2(26, -24), "brass": true},
 }
+# The bucket swing (Q). The splash lands in an ellipse in front of us: its centre is SPLASH_REACH
+# ahead (x, y in screen pixels) and SPLASH_RADIUS is its half width / half height. One swing
+# waters the Game.SPLASH_PLOTS dry plots closest to the centre.
+const SPLASH_REACH := Vector2(120.0, 70.0)
+const SPLASH_RADIUS := Vector2(200.0, 105.0)
+const SWING_TIME := 0.6        # the whole swing: wind-up, swing, recover
+const SWING_RELEASE := 0.3     # the water leaves the bucket this far into the swing
 const STEP_EVERY := 0.32       # seconds between footstep sounds (faster boots = quicker steps)
 const R_IDLE := 0
 const R_RAISE := 1
@@ -37,6 +45,15 @@ var bounds := Rect2()         # set by level.gd
 var art: Sprite2D
 var walk_time := 0.0
 var step_timer := 0.0
+var water_enabled := false     # true on the dry levels that have a well
+var water_cap := 3             # plots one splash can water (level.gd sets it from the upgrades)
+var water_left := 0            # splashes left in the bucket (a fill gives water_cap of them)
+var swing_t := -1.0            # seconds into the bucket swing, -1 = not swinging
+var swing_fired := false
+var swing_targets: Array = []  # the plots this swing will soak
+var swing_center := Vector2.ZERO
+var drops: Array = []          # droplets: [ground pos, velocity, height, vertical speed, age, delay]
+var rings: Array = []          # ripples where water lands: [ground pos, age, size]
 var has_rifle := false
 var weapon := "rifle"          # "rifle" or "revolver"
 var reload_left := 0.0
@@ -95,11 +112,15 @@ func _physics_process(delta):
 		queue_redraw()
 	_step_rifle(delta)
 	_step_shells(delta)
+	_step_swing(delta)
+	_step_drops(delta)
+	if water_left > 0 or swing_t >= 0.0:
+		queue_redraw()   # the bucket bobs along with us
 	if frozen:
 		return
 	# while the rifle comes up you stand your ground
 	var dir := Vector2.ZERO
-	if rstate != R_RAISE:
+	if rstate != R_RAISE and swing_t < 0.0:   # we stand still for the draw and the swing
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = Vector2(dir.x, dir.y * 0.6) * speed * speed_mul
 	move_and_slide()
@@ -137,6 +158,8 @@ func _unhandled_input(event):
 			_pick_seed("melon")
 		elif event.keycode == KEY_F:
 			_start_fire()
+		elif event.keycode == KEY_Q:
+			_splash()
 	if event.is_action_pressed("plant"):
 		var plot = _nearest("plots")
 		if plot:
@@ -270,6 +293,15 @@ func _puff_smoke():
 
 func _draw():
 	var px := float(PIXEL_ART.PX_BIG)
+	for d in drops:
+		if float(d[5]) > 0.0:
+			continue
+		var dp: Vector2 = to_local(d[0]) + Vector2(0.0, -float(d[2]))
+		draw_rect(Rect2(roundf(dp.x / px) * px, roundf(dp.y / px) * px, px, px), Color("7cc4ff"))
+	for r in rings:
+		_draw_ring(r, px)
+	if water_left > 0 or swing_t >= 0.0:
+		_draw_bucket(px)
 	for sh in shells:
 		_draw_shell(sh, px)
 	for s in smoke:
@@ -330,6 +362,168 @@ func _draw_shell(sh: Dictionary, px: float):
 		draw_rect(Rect2(body.position.x, body.position.y, 2.0, body.size.y), shine)
 		draw_rect(Rect2(body.position.x, body.end.y - 3.0, body.size.x, 3.0), cap)
 
+# ---------- bucket ----------
+func _fill_bucket():
+	if water_left >= water_cap:
+		message.emit("Bucket is already full - press Q to swing it")
+		return
+	water_left = water_cap
+	water_changed.emit()
+	GameLog.add("FARM", "filled the bucket (%d splashes)" % water_cap)
+	Sfx.play("bucket_fill")
+	message.emit("Bucket full: %d splashes! Press Q to swing" % water_cap)
+
+# Q: swing the bucket. The wind-up and swing take a moment (we stand still), then the splash
+# flies out over the dry plots in front of us and soaks up to Game.SPLASH_PLOTS of them.
+func _splash():
+	if not water_enabled or swing_t >= 0.0 or rstate != R_IDLE:
+		return
+	if water_left <= 0:
+		message.emit("Bucket is empty - fill it at the well (E)")
+		return
+	swing_center = global_position + facing * SPLASH_REACH
+	var dry: Array = []
+	for p in get_tree().get_nodes_in_group("plots"):
+		if not p.can_water():
+			continue
+		var d: Vector2 = p.global_position - swing_center
+		var k := pow(d.x / SPLASH_RADIUS.x, 2.0) + pow(d.y / SPLASH_RADIUS.y, 2.0)
+		if k <= 1.0:
+			dry.append([k, p])
+	if dry.is_empty():
+		message.emit("Nothing dry there - swing it over dry soil")
+		return
+	dry.sort_custom(func(a, b): return a[0] < b[0])
+	swing_targets.clear()
+	for entry in dry.slice(0, Game.SPLASH_PLOTS):
+		swing_targets.append(entry[1])
+	swing_t = 0.0
+	swing_fired = false
+
+func _step_swing(delta: float):
+	if swing_t < 0.0:
+		return
+	swing_t += delta
+	if not swing_fired and swing_t >= SWING_RELEASE:
+		swing_fired = true
+		_release_splash()
+	if swing_t >= SWING_TIME:
+		swing_t = -1.0
+		water_changed.emit()
+	queue_redraw()
+
+# The moment the water leaves the bucket: a stream of drops flies to every target plot, and
+# each plot is soaked when its drops land.
+func _release_splash():
+	water_left -= 1
+	water_changed.emit()
+	var start := global_position + Vector2(side * 34.0, 0.0)
+	var count := 0
+	for p in swing_targets:
+		if not is_instance_valid(p):
+			continue
+		var t := clampf(0.3 + start.distance_to(p.global_position) / 800.0, 0.3, 0.7)
+		_throw_drops(start, p.global_position, 8, t)
+		get_tree().create_timer(t + 0.05).timeout.connect(_soak.bind(p))
+		count += 1
+	# a little loose spray around the middle of the splash
+	for i in 10:
+		var spot := swing_center + Vector2(randf_range(-1.0, 1.0) * SPLASH_RADIUS.x * 0.6,
+			randf_range(-1.0, 1.0) * SPLASH_RADIUS.y * 0.6)
+		_throw_drops(start, spot, 1, clampf(0.3 + start.distance_to(spot) / 800.0, 0.3, 0.7))
+	GameLog.add("FARM", "splash! %d plots watered (%d splashes left)" % [count, water_left])
+	Sfx.play("splash")
+	message.emit("Splash! %d plot%s soaked%s" % [count, "" if count == 1 else "s",
+		"" if water_left > 0 else " - bucket empty"])
+
+func _soak(plot):
+	if not is_instance_valid(plot):
+		return
+	plot.water()
+	rings.append([plot.global_position, 0.0, 1.0])
+	queue_redraw()
+
+func _throw_drops(from: Vector2, to: Vector2, n: int, t: float):
+	for i in n:
+		var tt := t + randf_range(-0.05, 0.06)
+		var target := to + Vector2(randf_range(-34.0, 34.0), randf_range(-18.0, 18.0))
+		var h0 := 26.0
+		var vh := (0.5 * 700.0 * tt * tt - h0) / tt   # comes down exactly after tt seconds
+		drops.append([from, (target - from) / tt, h0, vh, 0.0, randf_range(0.0, 0.1)])
+
+func _step_drops(delta: float):
+	if drops.is_empty() and rings.is_empty():
+		return
+	var alive: Array = []
+	for d in drops:
+		if float(d[5]) > 0.0:
+			d[5] = float(d[5]) - delta
+			alive.append(d)
+			continue
+		d[0] = (d[0] as Vector2) + (d[1] as Vector2) * delta
+		d[3] = float(d[3]) - 700.0 * delta
+		d[2] = float(d[2]) + float(d[3]) * delta
+		d[4] = float(d[4]) + delta
+		if float(d[2]) <= 0.0 and float(d[4]) > 0.05:
+			rings.append([d[0], 0.0, 0.45])   # a tiny ripple where each drop lands
+		elif float(d[4]) < 1.5:
+			alive.append(d)
+	drops = alive
+	for r in rings:
+		r[1] = float(r[1]) + delta
+	rings = rings.filter(func(r): return float(r[1]) < 0.45)
+	queue_redraw()
+
+# bucket position and tilt: [offset from the hand, angle] through the swing
+func _bucket_pose() -> Array:
+	var off := Vector2.ZERO
+	var ang := 0.0
+	var t := swing_t
+	if t >= 0.0:
+		if t < 0.18:                                   # wind up: pull it back and up
+			var u := smoothstep(0.0, 1.0, t / 0.18)
+			off = Vector2(-10.0 * u, -10.0 * u)
+			ang = -0.9 * u
+		elif t < 0.34:                                 # swing it forward and tip it over
+			var u := smoothstep(0.0, 1.0, (t - 0.18) / 0.16)
+			off = Vector2(lerpf(-10.0, 18.0, u), lerpf(-10.0, -4.0, u))
+			ang = lerpf(-0.9, 1.6, u)
+		else:                                          # bring it back
+			var u := smoothstep(0.0, 1.0, (t - 0.34) / (SWING_TIME - 0.34))
+			off = Vector2(lerpf(18.0, 0.0, u), lerpf(-4.0, 0.0, u))
+			ang = lerpf(1.6, 0.0, u)
+	return [Vector2(off.x * side, off.y), ang * side]
+
+func _draw_bucket(px: float):
+	var pose := _bucket_pose()
+	var bob: float = art.position.y + art.texture.get_height() * PIXEL_ART.PX_BIG   # 0, or -1 px on a hop
+	var hand := Vector2(side * 20.0, -14.0 + bob) + (pose[0] as Vector2)
+	draw_set_transform(hand, float(pose[1]), Vector2.ONE)
+	var w := px * 5.0
+	var l := -w / 2.0
+	var ink := Color("1e2a3a")
+	draw_rect(Rect2(l, -px * 4.0, w, px), ink)                                      # handle
+	draw_rect(Rect2(l, -px * 4.0, px, px * 3.0), ink)
+	draw_rect(Rect2(l + w - px, -px * 4.0, px, px * 3.0), ink)
+	draw_rect(Rect2(l - px, -px, w + px * 2.0, px), ink)                            # rim
+	if water_left > 0 or not swing_fired:                                           # the water
+		draw_rect(Rect2(l, -px, w, px), Color("3f9bff"))
+	draw_rect(Rect2(l, 0.0, w, px * 3.0), Color("8a96a6"))                          # body
+	draw_rect(Rect2(l, 0.0, px, px * 3.0), Color("c3ccd8"))
+	draw_rect(Rect2(l + px, px * 3.0, w - px * 2.0, px), Color("5a6573"))           # base
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# a ripple on the ground, drawn as a squashed ring of pixels
+func _draw_ring(r: Array, px: float):
+	var a := float(r[1]) / 0.45
+	var radius := (8.0 + a * 34.0) * float(r[2])
+	var c := to_local(r[0] as Vector2)
+	var col := Color(0.8, 0.93, 1.0, 1.0 - a)
+	for k in 12:
+		var ang := float(k) * TAU / 12.0
+		var pt := c + Vector2(cos(ang) * radius, sin(ang) * radius * 0.5)
+		draw_rect(Rect2(roundf(pt.x / px) * px, roundf(pt.y / px) * px, px, px), col)
+
 func _pick_seed(id: String):
 	if id != "tomato" and int(Game.upgrades.get(id, 0)) < 1:
 		message.emit("%s locked - buy seeds at the merchant" % Game.CROPS[id].name)
@@ -358,6 +552,9 @@ func _interact():
 		return
 	if _nearest("grocer"):
 		grocer_requested.emit()
+		return
+	if _nearest("well"):
+		_fill_bucket()
 		return
 	var plot = _nearest("plots")
 	if plot == null:
