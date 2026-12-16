@@ -67,6 +67,8 @@ const SOUNDS := {
 	# ---- battleground: a mortar shell whistles in, then bursts (far = out in the background) ----
 	"mortar_whistle": {"files": ["battle/mortar_whistle.wav"], "db": -8.0, "pitch": 0.05,
 		"bus": "SFX"},
+	"mortar_whistle_far": {"files": ["battle/mortar_whistle.wav"], "db": -19.0, "pitch": 0.07,
+		"bus": "SFX"},
 	"mortar_boom": {"files": ["battle/mortar_boom.wav"], "db": -2.0, "pitch": 0.08, "bus": "SFX"},
 	"mortar_far": {"files": ["battle/mortar_boom.wav"], "db": -13.0, "pitch": 0.12, "bus": "SFX"},
 

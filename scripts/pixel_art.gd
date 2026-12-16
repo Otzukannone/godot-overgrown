@@ -587,6 +587,139 @@ static func cloud() -> ImageTexture:
 	return tex
 
 # ---------- battleground aircraft (all face right) and desert tumbleweed ----------
+# ---------- fighter jets (side view, nose RIGHT: every jet in the game flies left to right) ----------
+# Drawn on the same 3 px art grid as the player and the skyline (PX_BIG), so their pixels match
+# the scenery. One letter = one pixel; `.` is empty. The outline, the light top edge and the
+# dark belly edge are part of the art. vista_fx.gd draws them with jet() below.
+# f16 = F-16 Fighting Falcon (gunmetal grey)    f4 = F-4 Phantom II (green / tan Vietnam camo)
+const F16_PAL := {
+	"G": Color("#b9dde8"), "a": Color("#2d3338"), "b": Color("#454d56"),
+	"c": Color("#6b7681"), "f": Color("#222a2a"), "g": Color("#4f8aa3"),
+	"i": Color("#0e1010"), "n": Color("#2b2724"), "o": Color("#15181a"),
+	"w": Color("#363d44"), "x": Color("#7f8b95"),
+}
+
+const F16_ROWS := [
+	".....oooo........................",
+	"....occcco.......................",
+	"....obbbbco.......oooo...........",
+	"....obbbbbco..ooooGGggo..........",
+	"....obbbbbbcoocccgggggfo.........",
+	".oooobbbbbbbccbbggggggggoooo.....",
+	"onnncbbbbbbbbbbbbbbbbbbbccccoooo.",
+	"onnnbbbbbbbbbbbbbbbbbbbbbbbbcccco",
+	"onnnbbbbbbbbbbbbbbbbbbbbbbbbaaaao",
+	".oowwbaaaabbbbbbbaaabbbiiaaaoooo.",
+	".owwwwoooowwwwwwwoooaaaiiooo.....",
+	"..oooo..owxxxoooo...ooooo........",
+	".........oooo....................",
+]
+
+const F4_PAL := {
+	"G": Color("#b9dde8"), "a": Color("#2a3326"), "b": Color("#3f4b38"),
+	"c": Color("#62724f"), "f": Color("#222a2a"), "g": Color("#46687a"),
+	"i": Color("#0e1010"), "k": Color("#17191a"), "m": Color("#6f766f"),
+	"n": Color("#2b2724"), "o": Color("#15181a"), "r": Color("#c23a2a"),
+	"t": Color("#a58c58"), "u": Color("#aab0a6"), "w": Color("#394038"),
+	"x": Color("#9ba19a"),
+}
+
+const F4_ROWS := [
+	"......ooooo................................",
+	".....occccco...............................",
+	".....obxxxbco............oooooooo..........",
+	".....obrrrrbcoo.........ogGGgfGggo.........",
+	"....ocbbbbbbbccooooooooogggggfggggo........",
+	".oooobbbbbbbbbbccccccccggggggggggggoo......",
+	"onnncbbbbbbbbbbbbbbbbbbbbiiibbtbbbbckoo....",
+	"onnnbbbtttbbtttttttxxbbbbiiibbtttttbkkkooo.",
+	"onnnbbbttbbbbbtttttttttbbiiibbttttbbkkkkkko",
+	".ooowwuuuuuuuuuuuuuuuuuuuiiiuuuuuuuukkkkkko",
+	"...owwwwoooooooommmmmmmmmmmmmooooooooooooo.",
+	"..owwwwwo......ooooooaaooooooo.............",
+	"..owwwwo......oxxxxxxxxxxxxxxxo............",
+	"...oooo.......oxxxxxxxxxxxxxxxxo...........",
+	"...............oooooooooooooooo............",
+]
+
+# the engine nozzle, in art pixels from the middle of each sprite (flames start here)
+const JET_TAIL := {"f16": Vector2(-12.4, 0.75), "f4": Vector2(-16.1, 0.0)}   # nose-right sprite, already scaled by JET_SCALE
+
+const JET_PITCH_STEP := 7.5   # a falling jet is drawn in frames this many degrees apart
+
+# the pitch (degrees, nose down) a jet() frame really has
+static func jet_pitch_deg(pitch_deg: float) -> float:
+	return roundf(clampf(pitch_deg, 0.0, 75.0) / JET_PITCH_STEP) * JET_PITCH_STEP
+
+# kind = "f16" or "f4". pitch_deg tilts the nose down; the frame is turned on the art-pixel
+# grid (not smoothed), so it stays blocky like everything else. Frames are cached.
+static func jet(kind: String, pitch_deg := 0.0) -> ImageTexture:
+	var deg := jet_pitch_deg(pitch_deg)
+	var key := "jet_%s_%d" % [kind, int(deg * 10.0)]
+	if _cache.has(key):
+		return _cache[key]
+	var full := _rows_image(F4_ROWS, F4_PAL) if kind == "f4" else _rows_image(F16_ROWS, F16_PAL)
+	var src := _jet_small_dark(full)
+	var img := src if deg <= 0.0 else _rotated(src, deg)
+	img.flip_x()   # the sprites are drawn nose-right; the jets fly right to left
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+# the jets are drawn 25% smaller than the sprite sheets, and 25% darker
+const JET_SCALE := 0.75
+const JET_DARKEN := 0.75
+
+static func _jet_small_dark(src: Image) -> Image:
+	var w := src.get_width()
+	var h := src.get_height()
+	var nw := roundi(w * JET_SCALE)
+	var nh := roundi(h * JET_SCALE)
+	var out := Image.create(nw, nh, false, Image.FORMAT_RGBA8)
+	for y in nh:
+		for x in nw:
+			var c := src.get_pixel(clampi(floori((float(x) + 0.5) / float(nw) * w), 0, w - 1),
+				clampi(floori((float(y) + 0.5) / float(nh) * h), 0, h - 1))
+			if c.a > 0.0:
+				out.set_pixel(x, y, Color(c.r * JET_DARKEN, c.g * JET_DARKEN, c.b * JET_DARKEN, c.a))
+	return out
+
+static func _rows_image(rows: Array, pal: Dictionary) -> Image:
+	var h := rows.size()
+	var w := 0
+	for r in rows:
+		w = maxi(w, str(r).length())
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		var line := str(rows[y])
+		for x in line.length():
+			if pal.has(line[x]):
+				img.set_pixel(x, y, pal[line[x]])
+	return img
+
+# Turns an image clockwise by `deg` around its middle (on screen, y points down), nearest pixel
+# only. The result is a square, big enough that no corner is cut off.
+static func _rotated(src: Image, deg: float) -> Image:
+	var w := src.get_width()
+	var h := src.get_height()
+	var n := int(ceil(sqrt(float(w * w + h * h))))
+	n += n % 2
+	var out := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var a := deg_to_rad(deg)
+	var ca := cos(a)
+	var sa := sin(a)
+	for oy in n:
+		for ox in n:
+			var rx := float(ox) + 0.5 - float(n) / 2.0
+			var ry := float(oy) + 0.5 - float(n) / 2.0
+			var ix := floori(rx * ca + ry * sa + float(w) / 2.0)
+			var iy := floori(-rx * sa + ry * ca + float(h) / 2.0)
+			if ix >= 0 and iy >= 0 and ix < w and iy < h:
+				var c := src.get_pixel(ix, iy)
+				if c.a > 0.0:
+					out.set_pixel(ox, oy, c)
+	return out
+
 static func plane(kind: String) -> ImageTexture:
 	var key := "plane_" + kind
 	if _cache.has(key):
@@ -597,6 +730,10 @@ static func plane(kind: String) -> ImageTexture:
 			img = _bomber()
 		"heli":
 			img = _heli()
+		"f16":
+			img = _rows_image(F16_ROWS, F16_PAL)
+		"f4":
+			img = _rows_image(F4_ROWS, F4_PAL)
 		_:
 			img = _jet()
 	var tex := ImageTexture.create_from_image(img)
