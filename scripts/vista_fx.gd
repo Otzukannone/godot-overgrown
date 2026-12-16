@@ -4,6 +4,9 @@ extends Control
 # theme_id: green, island, desert, battle.
 
 const PIXEL_ART := preload("res://scripts/pixel_art.gd")
+const BATTLE_NAPALM_CLOUD_ART := preload("res://art/napalm_cloud.png")
+const BATTLE_NAPALM_BLOOM_ART := preload("res://art/napalm_bloom.png")
+const BATTLE_NAPALM_CLOUD_SIZE := 0.70 # 30% smaller than the v19 cloud
 const BASE_H := 190.0   # the scenery below is drawn for a 190px-tall band
 const BATTLE_GROUND_Y := 188.0
 const BATTLE_VEHICLE_VERTICAL_OFFSET := 15.0
@@ -31,7 +34,7 @@ const BATTLE_NAPALM_JET_Y := 43.0
 const BATTLE_NAPALM_BOMB_FALL := 1.35
 const BATTLE_NAPALM_BURN_MIN := 30.0
 const BATTLE_NAPALM_BURN_MAX := 45.0
-const BATTLE_NAPALM_CLOUD_LIFETIME := 8.5
+const BATTLE_NAPALM_CLOUD_LIFETIME := 11.0
 const BATTLE_STRIKE_COUNT := 5
 const BATTLE_STRIKE_FIRST := 6.0
 const BATTLE_STRIKE_SPACING := 44.0
@@ -533,42 +536,50 @@ func _ensure_battle_cache():
 
 	_battle_napalm_events_cache = _build_battle_napalm_events()
 
-func _build_napalm_cloud_lobes(rng: RandomNumberGenerator, foreground: bool) -> Array:
-	# Broad, uneven lobes create a low, rolling orange fire cloud rather than a
-	# round mushroom puff. The separate arrays are drawn on opposite sides of
-	# the skyline to let some of the cloud disappear behind buildings.
-	var shapes: Array
-	if foreground:
-		shapes = [
-			Vector4(-78, -26, 39, 24), Vector4(-55, -43, 43, 26),
-			Vector4(-34, -20, 48, 27), Vector4(-9, -34, 51, 31),
-			Vector4(20, -24, 48, 27), Vector4(47, -42, 42, 25),
-			Vector4(72, -24, 35, 22), Vector4(-24, -61, 31, 24),
-			Vector4(14, -64, 34, 24), Vector4(54, -58, 28, 19),
-		]
-	else:
-		shapes = [
-			Vector4(-91, -25, 46, 27), Vector4(-73, -48, 48, 31),
-			Vector4(-52, -69, 43, 29), Vector4(-29, -83, 48, 34),
-			Vector4(-3, -91, 49, 34), Vector4(24, -81, 48, 32),
-			Vector4(49, -65, 49, 30), Vector4(76, -43, 45, 28),
-			Vector4(94, -24, 38, 23), Vector4(-55, -31, 56, 34),
-			Vector4(-23, -43, 61, 37), Vector4(12, -42, 63, 36),
-			Vector4(47, -36, 57, 33), Vector4(3, -17, 73, 31),
-		]
-	var result: Array = []
-	for i in shapes.size():
-		var shape: Vector4 = shapes[i]
-		result.append({
-			"x": shape.x + rng.randf_range(-5.0, 5.0),
-			"y": shape.y + rng.randf_range(-4.0, 4.0),
-			"w": shape.z * rng.randf_range(0.88, 1.12),
-			"h": shape.w * rng.randf_range(0.88, 1.12),
-			"delay": rng.randf_range(0.0, 0.24) + float(i % 3) * 0.035,
-			"hot": (i % 3 == 0) if foreground else (i % 4 == 0),
-			"seed": rng.randf_range(0.0, TAU),
-		})
-	return result
+func _build_napalm_cloud_layers(rng: RandomNumberGenerator, target_x: float, burn_indices: Array) -> Dictionary:
+	# Split one low-resolution pixel-art cloud into rear and front depth slices.
+	# A couple of randomly selected burning buildings sit behind the front slices;
+	# the rest of the skyline is drawn over the rear slice and occludes it.
+	var front_bands: Array = []
+	var front_candidates: Array = []
+	for building in _battle_layout_cache:
+		if not burn_indices.has(int(building["index"])):
+			continue
+		var bx := float(building["x"])
+		var bw := float(building["width"])
+		var centre := bx + bw * 0.5
+		if absf(centre - target_x) <= 158.0:
+			front_candidates.append(building)
+	while front_bands.size() < mini(2, front_candidates.size()):
+		var pick := rng.randi_range(0, front_candidates.size() - 1)
+		var selected_building: Dictionary = front_candidates.pop_at(pick)
+		front_bands.append(Vector2(float(selected_building["x"]) - target_x - 3.0,
+			float(selected_building["x"]) + float(selected_building["width"]) - target_x + 3.0))
+
+	var source_image: Image = BATTLE_NAPALM_CLOUD_ART.get_image()
+	var back_image: Image = source_image.duplicate()
+	var front_image := Image.create(source_image.get_width(), source_image.get_height(),
+		false, Image.FORMAT_RGBA8)
+	front_image.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var pixel_scale := float(PIXEL_ART.PX_BIG)
+	var image_width := source_image.get_width()
+	var image_height := source_image.get_height()
+	for py in image_height:
+		for px in image_width:
+			var local_x := (float(px) + 0.5) * pixel_scale - float(image_width) * pixel_scale * 0.5
+			var is_front := false
+			for band in front_bands:
+				if local_x >= band.x and local_x <= band.y:
+					is_front = true
+					break
+			if is_front:
+				front_image.set_pixel(px, py, source_image.get_pixel(px, py))
+				back_image.set_pixel(px, py, Color(0.0, 0.0, 0.0, 0.0))
+	return {
+		"back": ImageTexture.create_from_image(back_image),
+		"front": ImageTexture.create_from_image(front_image),
+		"front_bands": front_bands,
+	}
 
 func _build_battle_napalm_events() -> Array:
 	var candidates: Array = []
@@ -611,6 +622,7 @@ func _build_battle_napalm_events() -> Array:
 				burn_indices.append(int(candidate["index"]))
 		if burn_indices.is_empty():
 			burn_indices.append(target_index)
+		var cloud_layers := _build_napalm_cloud_layers(rng, target_x, burn_indices)
 		events.append({
 			"id": event_id,
 			"target_index": target_index,
@@ -623,8 +635,8 @@ func _build_battle_napalm_events() -> Array:
 			"hit": hit_time,
 			"burn_duration": rng.randf_range(BATTLE_NAPALM_BURN_MIN, BATTLE_NAPALM_BURN_MAX),
 			"burn_indices": burn_indices,
-			"cloud_back_lobes": _build_napalm_cloud_lobes(rng, false),
-			"cloud_front_lobes": _build_napalm_cloud_lobes(rng, true),
+			"cloud_back_texture": cloud_layers["back"],
+			"cloud_front_texture": cloud_layers["front"],
 			"whistle_played": false,
 			"impact_played": false,
 		})
@@ -874,55 +886,110 @@ func _draw_phantom_napalm_passes():
 				42.0 * (1.0 - flash * 0.3), 5.0), Color(1.0, 0.82, 0.34, 0.88 * flash))
 
 func _draw_napalm_cloud_layer(foreground: bool):
-	# Rear lobes are drawn before the skyline; the smaller front lobes are drawn
-	# after it. This makes the orange cloud weave through the building silhouettes.
+	# Rear texture is drawn before the skyline; randomly selected building-width
+	# slices are drawn after it. This interleaving makes the cloud feel volumetric.
+	var pixel := float(PIXEL_ART.PX_BIG)
 	for event in _battle_napalm_events_cache:
 		var age := t - float(event["hit"])
 		if age < 0.0 or age > BATTLE_NAPALM_CLOUD_LIFETIME:
 			continue
-		var lobes: Array = event["cloud_front_lobes"] if foreground else event["cloud_back_lobes"]
+		var cloud_texture: Texture2D = event["cloud_front_texture"] if foreground else event["cloud_back_texture"]
+		if cloud_texture == null:
+			continue
 		var cx := float(event["target_x"])
-		for lobe in lobes:
-			var local_age := age - float(lobe["delay"])
-			if local_age < 0.0:
-				continue
-			var growth := clampf(local_age / 0.48, 0.0, 1.0)
-			var fade := clampf(1.0 - maxf(0.0, age - 1.8) / 6.7, 0.0, 1.0)
-			var rise := minf(local_age, 4.5) * (2.2 if foreground else 2.7)
-			var drift := sin(t * 0.85 + float(lobe["seed"])) * (2.0 + local_age * 1.15)
-			var pixel := 3.0
-			var width := float(lobe["w"]) * (0.72 + growth * 0.28)
-			var height := float(lobe["h"]) * (0.68 + growth * 0.32)
-			var px := cx + float(lobe["x"]) + drift
-			var py := BATTLE_GROUND_Y - 8.0 + float(lobe["y"]) - rise
-			px = roundf(px / pixel) * pixel
-			py = roundf(py / pixel) * pixel
-			width = maxf(pixel * 3.0, roundf(width / pixel) * pixel)
-			height = maxf(pixel * 2.0, roundf(height / pixel) * pixel)
-			var rect := Rect2(px - width * 0.5, py - height * 0.5, width, height)
-			var edge_color := Color("9a3519") if foreground else Color("63291b")
-			var fire_color := Color("f07820") if foreground else Color("c9571e")
-			var hot_color := Color("ffad35") if foreground else Color("e77a25")
-			var smoke_color := Color("523126")
-			var smoke_mix := clampf((age - 3.0) / 4.2, 0.0, 0.72)
-			edge_color = edge_color.lerp(smoke_color, smoke_mix)
-			fire_color = fire_color.lerp(Color("853b22"), smoke_mix * 0.72)
-			hot_color = hot_color.lerp(Color("9c4823"), smoke_mix)
-			var alpha := fade * (0.83 if foreground else 0.76)
-			draw_rect(Rect2(rect.position - Vector2(pixel, pixel),
-				rect.size + Vector2(pixel * 2.0, pixel * 2.0)), edge_color * Color(1, 1, 1, alpha))
-			draw_rect(rect, fire_color * Color(1, 1, 1, alpha))
-			if bool(lobe["hot"]) and age < 4.7:
-				var hot_rect := Rect2(rect.position + Vector2(width * 0.18, height * 0.43),
-					Vector2(width * 0.47, maxf(pixel * 2.0, height * 0.28)))
-				draw_rect(hot_rect, hot_color * Color(1, 1, 1, alpha * 0.9))
-		if foreground and age < 0.55:
-			var flash := 1.0 - age / 0.55
-			var flash_w := 42.0 + (1.0 - flash) * 102.0
-			draw_rect(Rect2(cx - flash_w * 0.5, BATTLE_GROUND_Y - 18.0,
-				flash_w, 9.0), Color(1.0, 0.38, 0.055, flash * 0.55))
-			draw_rect(Rect2(cx - flash_w * 0.28, BATTLE_GROUND_Y - 21.0,
-				flash_w * 0.56, 4.0), Color(1.0, 0.82, 0.32, flash * 0.75))
+		var growth := clampf(age / 0.9, 0.0, 1.0)
+		growth = growth * growth * (3.0 - 2.0 * growth)
+		var scale_x := (0.70 + growth * 0.30) * BATTLE_NAPALM_CLOUD_SIZE
+		var scale_y := (0.72 + growth * 0.28) * BATTLE_NAPALM_CLOUD_SIZE
+		var cloud_width := float(cloud_texture.get_width()) * pixel * scale_x
+		var cloud_height := float(cloud_texture.get_height()) * pixel * scale_y
+		var rise := minf(age, 1.8) * 3.0
+		var drift := sin(t * 0.48 + float(event["id"]) * 2.0) * (1.0 + minf(age, 3.0) * 0.35)
+		var draw_x := roundf((cx - cloud_width * 0.5 + drift) / pixel) * pixel
+		var draw_y := roundf((BATTLE_GROUND_Y - 5.0 - cloud_height - rise) / pixel) * pixel
+		var cloud_rect := Rect2(draw_x, draw_y, cloud_width, cloud_height)
+		if not foreground:
+			_draw_napalm_bloom(cx, draw_y + cloud_height * 0.53, cloud_width, cloud_height, age)
+		var fade := 1.0 - clampf((age - 7.0) / 4.0, 0.0, 1.0)
+		var smoke_mix := clampf((age - 4.0) / 6.5, 0.0, 0.52)
+		var tint := Color(1.0 - smoke_mix * 0.26, 1.0 - smoke_mix * 0.42,
+			1.0 - smoke_mix * 0.52, fade * (0.93 if foreground else 0.86))
+		if not foreground:
+			# A dark, offset underside gives the fire mass depth against the skyline.
+			var shadow_rect := Rect2(draw_x, draw_y + pixel * 2.0, cloud_width, cloud_height)
+			draw_texture_rect(cloud_texture, shadow_rect, false, Color(0.30, 0.095, 0.045, fade * 0.34))
+		draw_texture_rect(cloud_texture, cloud_rect, false, tint)
+
+		# The ground shock front is deliberately blocky and quickly fades beneath the cloud.
+		if age < 0.64 and not foreground:
+			var wave := clampf(age / 0.64, 0.0, 1.0)
+			var wave_width := 54.0 + wave * 236.0
+			var wave_alpha := (1.0 - wave) * 0.42
+			draw_rect(Rect2(roundf((cx - wave_width * 0.5) / pixel) * pixel,
+				BATTLE_GROUND_Y - 15.0, roundf(wave_width / pixel) * pixel, 6.0),
+				Color(0.72, 0.19, 0.055, wave_alpha))
+
+		# Smoke rolls out of the upper fire cloud in chunky pixel blocks.
+		if age > 1.35 and not foreground:
+			var smoke_age := minf(age - 1.35, 7.0)
+			for puff in 7:
+				var phase := fposmod(smoke_age * 0.22 + float(puff) * 0.137, 1.0)
+				var puff_x := cx + sin(t * 0.62 + float(puff) * 1.71) * (14.0 + smoke_age * 3.2)
+				puff_x += float(puff - 3) * 12.0
+				var puff_y := BATTLE_GROUND_Y - 120.0 - phase * 42.0 - float(puff % 3) * 8.0
+				var puff_w := 12.0 + float(puff % 3) * 6.0
+				var puff_h := 6.0 + float(puff % 2) * 3.0
+				var puff_alpha := fade * 0.34 * (1.0 - phase * 0.45)
+				var smoke_color := Color("382820") if puff % 2 == 0 else Color("503025")
+				draw_rect(Rect2(roundf((puff_x - puff_w * 0.5) / pixel) * pixel,
+					roundf(puff_y / pixel) * pixel, puff_w, puff_h),
+					Color(smoke_color.r, smoke_color.g, smoke_color.b, puff_alpha))
+
+		# A few detached incandescent flecks give the cloud a turbulent edge.
+		if age < 2.6 and foreground:
+			for ember in 9:
+				var ember_phase := fposmod(age * (1.05 + float(ember % 3) * 0.18) + float(ember) * 0.113, 1.0)
+				var ember_x := cx + sin(float(ember) * 2.17 + age * 1.4) * (38.0 + ember_phase * 92.0)
+				var ember_y := BATTLE_GROUND_Y - 40.0 - ember_phase * (82.0 + float(ember % 4) * 11.0)
+				var ember_size := 3.0 if ember % 3 == 0 else 6.0
+				draw_rect(Rect2(roundf(ember_x / pixel) * pixel, roundf(ember_y / pixel) * pixel,
+					ember_size, 3.0), Color("ff9a2c", fade * 0.82))
+
+func _draw_napalm_bloom(cx: float, cy: float, cloud_width: float, cloud_height: float, age: float):
+	# A brief pixelated flash followed by a warmer, wider glow. The glow is drawn
+	# in the rear pass so distant buildings naturally occlude part of the light.
+	if age < 0.0 or age > 3.0:
+		return
+	var pixel := float(PIXEL_ART.PX_BIG)
+	var glow_fade := 1.0 - clampf(age / 3.0, 0.0, 1.0)
+	var pulse := 1.0 + sin(minf(age, 1.5) * 4.0) * 0.045
+	var glow_w := cloud_width * 1.22 * pulse
+	var glow_h := cloud_height * 1.28 * pulse
+	var glow_rect := Rect2(
+		roundf((cx - glow_w * 0.5) / pixel) * pixel,
+		roundf((cy - glow_h * 0.5) / pixel) * pixel,
+		roundf(glow_w / pixel) * pixel,
+		roundf(glow_h / pixel) * pixel)
+	draw_texture_rect(BATTLE_NAPALM_BLOOM_ART, glow_rect, false,
+		Color(1.0, 0.76, 0.46, 0.62 * glow_fade))
+	# The impact flash expands quickly and fades before the longer fire-cloud phase.
+	if age < 0.42:
+		var flash := 1.0 - clampf(age / 0.42, 0.0, 1.0)
+		var flash_w := cloud_width * (1.08 + (1.0 - flash) * 0.24)
+		var flash_h := cloud_height * (0.92 + (1.0 - flash) * 0.18)
+		var flash_rect := Rect2(
+			roundf((cx - flash_w * 0.5) / pixel) * pixel,
+			roundf((cy - flash_h * 0.5) / pixel) * pixel,
+			roundf(flash_w / pixel) * pixel,
+			roundf(flash_h / pixel) * pixel)
+		draw_texture_rect(BATTLE_NAPALM_BLOOM_ART, flash_rect, false,
+			Color(1.0, 0.96, 0.79, 0.88 * flash))
+		var core_w := roundf((cloud_width * 0.18) / pixel) * pixel
+		var core_h := roundf((cloud_height * 0.14) / pixel) * pixel
+		draw_rect(Rect2(roundf((cx - core_w * 0.5) / pixel) * pixel,
+			roundf((cy - core_h * 0.5) / pixel) * pixel, core_w, core_h),
+			Color(1.0, 0.94, 0.72, 0.58 * flash))
+
 
 func _draw_napalm_burning_zones():
 	for event in _battle_napalm_events_cache:
