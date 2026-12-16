@@ -231,11 +231,13 @@ func _process(delta):
 	if now != last_weather:
 		last_weather = now
 		_refresh_stats()   # mud in a storm changes your speed
+		Sfx.play_ambience(theme_id, now)
 	if now == "storm":
 		bolt_timer -= delta
 		if bolt_timer <= 0.0:
 			flash = 1.0
 			bolt_timer = randf_range(6.0, 14.0)
+			_play_storm_thunder()
 	if not hostile_cfg.is_empty():
 		hostile_timer -= delta
 		if hostile_timer <= 0.0:
@@ -245,6 +247,18 @@ func _process(delta):
 		time_left = 0.0
 		_finish()
 	_update_hud()
+
+
+# Thunder is heard after the lightning flash. The chosen clip conveys how far away
+# the strike is; each OGG is a long rumble rather than a short click.
+func _play_storm_thunder():
+	var roll := randf()
+	if roll < 0.18:
+		Sfx.play("thunder_close", randf_range(0.12, 0.28))
+	elif roll < 0.62:
+		Sfx.play("thunder_mid", randf_range(0.45, 0.85))
+	else:
+		Sfx.play("thunder_distant", randf_range(1.0, 1.65))
 
 # A flock of gulls heads for planted plots. Returns the seconds until the next flock.
 func _spawn_hostiles() -> float:
@@ -275,6 +289,7 @@ func _on_delivered(value):
 
 func _finish():
 	running = false
+	Sfx.stop_ambience(1.0)
 	$Player.set_physics_process(false)
 	$Player.set_process_unhandled_input(false)
 	$HUD/MessageLabel.visible = false
@@ -405,6 +420,7 @@ func _setup_systems(data: Dictionary):
 		_restore_end_menu.call_deferred()
 	elif Game.skip_intro_once:
 		Game.skip_intro_once = false
+		Sfx.play("level_start")
 	else:
 		_start_talk.call_deferred("intro")
 
@@ -426,6 +442,7 @@ func _setup_systems(data: Dictionary):
 	grocer_ui.closed.connect(_close_grocer)
 	$HUD.add_child(grocer_ui)
 	_refresh_stats()
+	Sfx.play_ambience(theme_id, weather())
 
 func weather() -> String:
 	if base_weather == "storm" or base_weather == "snow":
@@ -708,6 +725,7 @@ func _on_dialogue_finished():
 
 func _after_talk():
 	if talk_kind == "intro":
+		Sfx.play("level_start")
 		$Player.frozen = false
 		if gear_shown:
 			show_toast("Ready! Press F to fire")
@@ -746,6 +764,7 @@ func _on_pause_finish():
 
 # never leave the game paused behind us when the level scene goes away
 func _exit_tree():
+	Sfx.stop_ambience(0.25)
 	if is_inside_tree():
 		get_tree().paused = false
 

@@ -7,7 +7,7 @@ extends Node
 #   Sfx.stop_ambience()                fades out
 #
 # Don't like a soundbite? Everything is tuned in the SOUNDS table below:
-#   files    = one or more wavs in assets/audio/ (several = a random one each time)
+#   files    = one or more audio files in assets/audio/ (several = a random one each time)
 #   db       = volume of this sound (negative = quieter)
 #   pitch    = random pitch wobble, 0.06 = +-6%  (0 = always the same)
 #   bus      = "SFX" or "UI" (own volume sliders later)
@@ -36,7 +36,7 @@ const SOUNDS := {
 	"level_confirm": {"files": ["ui/level_confirm.wav"], "db": -6.0, "pitch": 0.0, "bus": "UI"},
 
 	# ---- level flow ----
-	"level_start": {"files": ["ambient/level_start.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX"},
+	"level_start": {"files": ["ambient/game_start_soft.ogg"], "db": -10.0, "pitch": 0.0, "bus": "SFX"},
 	"level_complete": {"files": ["ambient/level_complete.wav"], "db": -2.0, "pitch": 0.0,
 		"bus": "SFX"},
 	"game_over": {"files": ["ambient/game_over.wav"], "db": -4.0, "pitch": 0.0, "bus": "SFX"},
@@ -71,10 +71,13 @@ const SOUNDS := {
 		"bus": "SFX"},
 	"mortar_boom": {"files": ["battle/mortar_boom.wav"], "db": -2.0, "pitch": 0.08, "bus": "SFX"},
 	"mortar_far": {"files": ["battle/mortar_boom.wav"], "db": -13.0, "pitch": 0.12, "bus": "SFX"},
+	"thunder_close": {"files": ["weather/thunder_close.ogg"], "db": -5.0, "pitch": 0.02, "bus": "SFX", "cooldown": 1.0},
+	"thunder_mid": {"files": ["weather/thunder_mid.ogg"], "db": -8.0, "pitch": 0.02, "bus": "SFX", "cooldown": 1.0},
+	"thunder_distant": {"files": ["weather/thunder_distant.ogg"], "db": -12.0, "pitch": 0.02, "bus": "SFX", "cooldown": 1.0},
 
 	# ---- merchant / grocer / bin ----
-	"coin_sell": {"files": ["merchant/coin_sell.wav"], "db": -8.0, "pitch": 0.04, "bus": "SFX"},
-	"coin_multi": {"files": ["merchant/coin_multi.wav"], "db": -7.0, "pitch": 0.04, "bus": "SFX"},
+	"coin_sell": {"files": ["merchant/coin_clink_1.ogg"], "db": -8.0, "pitch": 0.04, "bus": "SFX"},
+	"coin_multi": {"files": ["merchant/cash_register_sell.ogg"], "db": -7.0, "pitch": 0.02, "bus": "SFX"},
 	"item_purchase": {"files": ["merchant/item_purchase.wav"], "db": -5.0, "pitch": 0.0,
 		"bus": "SFX"},
 	"no_money": {"files": ["merchant/no_money.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX",
@@ -83,14 +86,22 @@ const SOUNDS := {
 	"shop_close": {"files": ["merchant/shop_close.wav"], "db": -4.0, "pitch": 0.0, "bus": "SFX"},
 }
 
-# Looping stage ambience per level theme (Game.THEMES keys). The pack has no snow ambience,
-# so "winter" borrows the normal one for now.
+# Looping stage ambience per level theme. Weather-specific loops override the base
+# theme when appropriate. The island's heavy rain uses the flood loop.
 const AMBIENCE := {
 	"green": {"file": "ambient/ambience_normal_stage_loop.wav", "db": -8.0},
 	"island": {"file": "ambient/ambient_beach_birds_stage_loop.wav", "db": -8.0},
-	"desert": {"file": "ambient/ambient_desert_stage_loop.wav", "db": -4.0},
-	"winter": {"file": "ambient/ambience_normal_stage_loop.wav", "db": -11.0},
-	"battle": {"file": "ambient/ambient_battlefield_stage_loop.wav", "db": -8.0},
+	"desert": {"file": "ambient/drylands_wildwest_stage_loop.ogg", "db": -6.0},
+	"winter": {"file": "ambient/blizzard_stage_loop.ogg", "db": -10.0},
+	"battle": {"file": "ambient/battlefield_loop.ogg", "db": -8.0},
+}
+
+const WEATHER_AMBIENCE := {
+	"light_rain": {"file": "ambient/rain_light_stage_loop.ogg", "db": -8.0},
+	"rain": {"file": "ambient/rain_heavy_stage_loop.ogg", "db": -8.0},
+	"storm": {"file": "ambient/thunderstorm_stage_loop.ogg", "db": -9.0},
+	"snow": {"file": "ambient/blizzard_stage_loop.ogg", "db": -10.0},
+	"dry": {"file": "ambient/drylands_wildwest_stage_loop.ogg", "db": -6.0},
 }
 
 var enabled := true            # flip to mute every sound effect (the ambience too)
@@ -183,26 +194,41 @@ func _load(file: String) -> AudioStream:
 	return s
 
 # ---------- ambience ----------
-func play_ambience(theme_id: String) -> void:
+func play_ambience(theme_id: String, weather_id: String = "") -> void:
 	var def: Dictionary = AMBIENCE.get(theme_id, AMBIENCE["green"])
-	var stream := _load(str(def.file))
+	# Weather loops replace the base loop when relevant. The battlefield starts with
+	# its war ambience, then transitions into the storm loop when the weather turns.
+	if theme_id == "island" and weather_id == "rain":
+		def = {"file": "ambient/flood_stage_loop.ogg", "db": -8.0}
+	elif WEATHER_AMBIENCE.has(weather_id):
+		def = WEATHER_AMBIENCE[weather_id]
+	var file := str(def["file"])
+	# Key by the actual file, not the weather label, so a weather update that keeps
+	# the same track does not restart the ambience from the beginning.
+	var key := file
+	var stream := _load(file)
 	if stream == null or not enabled:
+		return
+	if _amb_key == key and _amb.playing:
 		return
 	if _amb_tween:
 		_amb_tween.kill()
-	if _amb_key != theme_id or not _amb.playing:
-		var looped := stream.duplicate() as AudioStreamWAV
-		if looped:   # loop the whole file, whatever the import settings say
+	if _amb_key != key or not _amb.playing:
+		var looped := stream.duplicate()
+		if looped is AudioStreamWAV:
 			looped.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			looped.loop_begin = 0
 			looped.loop_end = _wav_frames(looped)
-		_amb.stream = looped if looped else stream
+		elif looped is AudioStreamOggVorbis:
+			looped.loop = true
+			looped.loop_offset = 0.0
+		_amb.stream = looped if looped != null else stream
 		_amb.volume_db = -40.0
 		_amb.play()
-	_amb_key = theme_id
+	_amb_key = key
 	_amb_tween = create_tween()
-	_amb_tween.tween_property(_amb, "volume_db", float(def.db), 1.5)
-	ambience_changed.emit(theme_id)
+	_amb_tween.tween_property(_amb, "volume_db", float(def["db"]), 1.5)
+	ambience_changed.emit("%s / %s" % [theme_id, weather_id if weather_id != "" else "default"])
 
 func stop_ambience(fade := 0.8) -> void:
 	if not _amb.playing:
@@ -215,7 +241,7 @@ func stop_ambience(fade := 0.8) -> void:
 	_amb_key = ""
 	ambience_changed.emit("")
 
-# Length in sample frames. Godot imports wavs compressed (QOA), so the byte size of `data`
+# Length in sample frames. Godot imports WAVs compressed (QOA), so the byte size of `data`
 # is NOT the sample count: go through the length in seconds instead.
 func _wav_frames(wav: AudioStreamWAV) -> int:
 	return int(round(wav.get_length() * float(wav.mix_rate)))

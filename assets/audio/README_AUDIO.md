@@ -1,50 +1,35 @@
-# Overgrown audio
+# FarmingRush audio
 
-All sounds are played through the `Sfx` autoload (`scripts/sfx.gd`). Tune or silence any
-soundbite in its `SOUNDS` table (`db`, `pitch`, `cooldown`) – set `db` to -80 to mute one.
-Buses `SFX`, `UI` and `Ambience` are created at startup.
+All one-shot sounds and stage ambience are routed through the `Sfx` autoload (`scripts/sfx.gd`).
+The project keeps its existing WAV effects and adds compressed OGG ambience and new effects.
+Godot imports the OGG files automatically when the project is opened.
 
-## Where each sound plays
-| Sound | Trigger |
+## Compressed OGG additions
+
+| Asset | In-game use |
 |---|---|
-| ui_hover | button focus / mouse hover (all buttons, automatic), merchant card hover / arrows |
-| ui_click | any button press (automatic), dialogue advance, B to merchant |
-| ui_back | back buttons, Esc / cancel on every screen |
-| level_confirm | pick a level in level select |
-| no_money | locked level, not enough coins (merchant + grocer), sold out / refused grocer item |
-| level_start | player gets control after the intro (or on retry) |
-| level_complete / game_over | timer runs out: target reached / missed |
-| ambience loops | per level theme: green=normal, island=beach birds, desert=desert, winter=normal (*), battle=battlefield |
-| dig_1..3 | planting a seed, pulling up an unripe crop |
-| plant_seed | planting (0.12 s after the dig) |
-| crop_ready | a crop finishes growing (max once per 0.15 s) |
-| harvest_pop / harvest_crunch | harvesting: tomato = pop, corn and melon = crunch |
-| water | rain starts (forecast, Pawang, cloud seeding, storm) |
-| bucket_fill / splash | fill the bucket at the well (E) / swing it with Q, the moment the water leaves (both reuse water.wav) |
-| mortar_whistle | Battleground: a mortar shell is launched at the field (starts 0.85 s before it lands) |
-| mortar_boom / mortar_far | Battleground: a shell lands in the field / bursts far away in the background (same file, far one is quieter) |
-| footstep_grass_1..3 | walking, every 0.32 s (faster with boots) |
-| tool_swap | switching seed with 1 / 2 / 3 |
-| coin_sell / coin_multi | delivering to the bin: 1-2 crops / 3+ crops |
-| item_purchase | buying at the merchant or grocer |
-| shop_open / shop_close | entering / leaving the merchant, opening / closing the grocer |
+| `ambient/rain_light_stage_loop.ogg` | Light-rain ambience |
+| `ambient/rain_heavy_stage_loop.ogg` | Heavy rain (non-island themes) |
+| `ambient/flood_stage_loop.ogg` | Island heavy-rain ambience |
+| `ambient/thunderstorm_stage_loop.ogg` | Storm ambience outside Battleground |
+| `ambient/blizzard_stage_loop.ogg` | Winter / snow ambience |
+| `ambient/drylands_wildwest_stage_loop.ogg` | Dry Lands and Wild West ambience |
+| `ambient/battlefield_loop.ogg` | Battleground ambience |
+| `weather/thunder_close.ogg` | Close thunder after a lightning flash |
+| `weather/thunder_mid.ogg` | Medium-distance thunder after a lightning flash |
+| `weather/thunder_distant.ogg` | Distant thunder after a lightning flash |
+| `ambient/game_start_soft.ogg` | Level start / player control begins |
+| `merchant/coin_clink_1.ogg` | Small crop delivery |
+| `merchant/cash_register_sell.ogg` | Larger crop delivery |
 
-(*) the pack has no snow ambience yet.
+The near-identical `coin_clink_2` variant from the source pack is intentionally not copied; one coin sound is sufficient.
 
-## In the pack but not used
-- `till_soil.wav` – there is no tilling action in the game
-- `plant_grow.wav` – the pack's note says it is too loud for every crop growth; `crop_ready` is used instead
+## Existing WAV assets
 
-## Not from the pack
-`battle/mortar_whistle.wav` and `battle/mortar_boom.wav` are simple synthesized placeholders (a falling tone, and a low thump with a muffled noise burst). Swap in better ones any time under the same file names, or change the files in the `mortar_*` entries of `scripts/sfx.gd`. Like the rest of the pack, `assets/audio/**/*.wav` is git-ignored.
+The existing WAV files remain in place for UI, farming, player movement, mortar effects, and other established actions. They are not removed or renamed. This keeps unrelated calls and existing audio import settings intact.
 
-## No sound yet (not in the pack)
-Rifle / revolver shot, birds (arrive / scared / eating), crop eaten, lightning, dialogue blips,
-snow / winter ambience, footsteps on sand / snow.
+## Ambience behavior
 
-## In-game console (scripts/game_log.gd, autoload `GameLog`)
-- `~` or `F3` shows / hides it, `F4` switches between everything and sounds only.
-- Every sound played through `Sfx` is logged (name + which wav variant); repeats such as
-  footsteps collapse into `x12`. It also logs scene changes, planting / harvesting, deliveries,
-  weather, birds, purchases, dialogue and the on-screen toasts.
-- Add your own lines anywhere with `GameLog.add("CATEGORY", "text")`.
+`Sfx.play_ambience(theme_id, weather_id)` starts the appropriate looping track and changes tracks when the level weather changes. OGG streams are explicitly configured to loop. The stage ambience fades out when the level ends.
+
+Lightning in storm weather triggers one of three thunder clips after a distance-based delay. The visual flash appears first; the thunder follows shortly afterwards.
