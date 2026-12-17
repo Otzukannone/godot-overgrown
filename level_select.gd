@@ -7,11 +7,28 @@ const ICONS := preload("res://scripts/icons.gd")
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const LEVEL_SCENE := "res://scenes/level_test.tscn"
 
+# A line of hearsay under each level's name: a feel for the place and a hint about the weather,
+# told the way a local would, never as a stat block.
+const BLURBS := {
+	"Overgrown Lands": "A quiet patch the old farmer swears by. He says it's sunny out there, though he wouldn't bet on the clouds staying away.",
+	"Island": "Little gardens scattered across the island. A fisher told me it starts out grey, and the rain only turns up later. The gulls don't care.",
+	"Dry Lands": "Cracked ground and a hard sun. I heard it hasn't rained there in ages, and the soil gets thirsty fast.",
+	"Wild West": "The same dry country, with worse company. They say the crows out there aren't scared of anything, and neither is the sheriff.",
+	"Frostbite Valley": "A grey sky over a frozen valley. Word is the snow comes down sooner than you'd like, so wrap up.",
+	"Battleground": "Nobody farms here by choice. I heard the sky's already turning, and a storm is on its way. Keep your head down when the shells fall.",
+}
+
 var buttons: Array[Button] = []
 var info_title: Label
 var info_sub: Label
 var toast: Label
 var toast_time := 0.0
+var panel: Control          # the "level info" card that opens when a level is picked
+var panel_title: Label
+var panel_rows: Array = []   # per star: {"row": Control, "coins": Label, "tag": Label}
+var panel_play: Button
+var panel_level := -1
+var panel_from: Control      # the level circle to give focus back to
 
 func _ready():
 	var sky = SKY.new()
@@ -46,8 +63,9 @@ func _ready():
 	info_title = UI.label("", 36, Color.WHITE, 7)
 	UI.place(info_title, 240, 600, 800, 50)
 	add_child(info_title)
-	info_sub = UI.label("", 24, Color("fef9c3"), 5)
-	UI.place(info_sub, 100, 650, 1080, 36)
+	info_sub = UI.label("", 22, Color("fef9c3"), 5)
+	info_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.place(info_sub, 140, 648, 1000, 60)
 	add_child(info_sub)
 
 	var menu_btn := UI.wood_button("MENU", 26)
@@ -65,11 +83,17 @@ func _ready():
 	toast.visible = false
 	add_child(toast)
 
+	_build_panel()
+
 	var start := Game.first_open_level()
 	buttons[start].grab_focus.call_deferred()
 	_select(start)
 	var mode := INPUT_MODE.new()
-	mode.default_focus = func(): buttons[Game.first_open_level()].grab_focus()
+	mode.default_focus = func():
+		if panel.visible:
+			panel_play.grab_focus()
+		else:
+			buttons[Game.first_open_level()].grab_focus()
 	add_child(mode)
 
 func _process(delta):
@@ -128,17 +152,7 @@ func _select(i: int):
 		buttons[k].create_tween().tween_property(buttons[k], "scale", target, 0.08)
 	var d: Dictionary = Game.LEVELS[i]
 	info_title.text = "Level %d: %s" % [i + 1, d.get("name", "")]
-	var secs := int(d.time)
-	var cols_n := int(d.get("cols", 3))
-	var rows_n := int(d.get("rows", 3))
-	if d.has("layout"):
-		rows_n = d.layout.size()
-		cols_n = 1
-		for line in d.layout:
-			cols_n = maxi(cols_n, str(line).length())
-	info_sub.text = "Target %d coins  |  %d:%02d  |  %s  |  %d x %d plots" % [
-		d.target, secs / 60, secs % 60, Game.forecast(d), cols_n,
-		rows_n]
+	info_sub.text = str(BLURBS.get(str(d.get("name", "")), ""))
 
 func _pick(i: int):
 	if not Game.unlocked(i):
@@ -148,9 +162,124 @@ func _pick(i: int):
 		toast.modulate.a = 1.0
 		toast_time = 2.2
 		return
+	Sfx.play("ui_click")
+	_open_panel(i)
+
+func _play(i: int):
 	Sfx.play("level_confirm")
 	Game.current_level = i
 	get_tree().change_scene_to_file(LEVEL_SCENE)
+
+# ---------- level info panel ----------
+# The fewest coins that earn `star` stars on a level (asks Game.stars_for, so the two never disagree).
+func _coins_for_star(star: int, target: int) -> int:
+	var c := target
+	while Game.stars_for(c, target) < star and c < target * 4:
+		c += 1
+	return c
+
+func _build_panel():
+	panel = Control.new()
+	panel.visible = false
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.gui_input.connect(func(event: InputEvent):   # a click beside the card closes it
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if not Rect2(340, 110, 600, 500).has_point(event.position):
+				Sfx.play("ui_back")
+				_close_panel())
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.5)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var card := Control.new()
+	card.name = "Card"
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(card, 340, 110, 600, 500)
+	card.pivot_offset = Vector2(300, 250)
+	panel.add_child(card)
+	var board := Panel.new()
+	board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 24))
+	UI.place(board, 0, 0, 600, 500)
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(board)
+	var inner := Panel.new()
+	inner.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Color(0, 0, 0, 0), 0, 14, false))
+	UI.place(inner, 16, 16, 568, 468)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(inner)
+
+	panel_title = UI.label("", 48, Color("fff7c2"), 10, UI.BOARD_DARK)
+	UI.place(panel_title, 20, 30, 560, 64)
+	card.add_child(panel_title)
+	var sub := UI.label("Coins needed for each star", 26, UI.INK)
+	UI.place(sub, 20, 102, 560, 32)
+	card.add_child(sub)
+
+	for k in 3:
+		var y := 150.0 + k * 68.0
+		var row := Panel.new()
+		row.add_theme_stylebox_override("panel", UI.box(Color("c98b45"), UI.BOARD_DARK, 3, 8, false))
+		UI.place(row, 50, y, 500, 58)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(row)
+		var stars = ICONS.new()
+		stars.kind = "stars"
+		stars.count = k + 1
+		UI.place(stars, 58, y + 10, 130, 38)
+		card.add_child(stars)
+		var coins := UI.label("", 34, Color.WHITE, 6, UI.WOOD_DARK)
+		coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UI.place(coins, 200, y, 190, 58)
+		card.add_child(coins)
+		var tag := UI.label("", 22, Color("b9f27a"), 5, UI.WOOD_DARK)
+		UI.place(tag, 396, y, 150, 58)
+		card.add_child(tag)
+		panel_rows.append({"row": row, "coins": coins, "tag": tag})
+
+	panel_play = UI.wood_button("PLAY", 44)
+	UI.place(panel_play, 190, 366, 220, 80)
+	panel_play.pressed.connect(func(): _play(panel_level))
+	panel_play.set_meta("sfx", "")
+	panel_play.focus_neighbor_left = NodePath(".")
+	panel_play.focus_neighbor_right = NodePath(".")
+	panel_play.focus_neighbor_top = NodePath(".")
+	panel_play.focus_neighbor_bottom = NodePath(".")
+	card.add_child(panel_play)
+
+func _open_panel(i: int):
+	panel_level = i
+	panel_from = buttons[i]
+	_select(i)
+	var d: Dictionary = Game.LEVELS[i]
+	var best := int(Game.stars.get(str(i), 0))
+	panel_title.text = "Level %d: %s" % [i + 1, d.get("name", "")]
+	for k in 3:
+		var r: Dictionary = panel_rows[k]
+		r["coins"].text = "%d coins" % _coins_for_star(k + 1, int(d.target))
+		r["tag"].text = "EARNED" if best >= k + 1 else ""
+	panel.visible = true
+	# the level circles must not take arrow keys or Enter while the card is open
+	for b in buttons:
+		b.focus_mode = Control.FOCUS_NONE
+	var card: Control = panel.get_node("Card")
+	card.scale = Vector2(0.9, 0.9)
+	card.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.15)
+	tw.tween_property(card, "modulate:a", 1.0, 0.15)
+	panel_play.grab_focus.call_deferred()
+
+func _close_panel():
+	panel.visible = false
+	for b in buttons:
+		b.focus_mode = Control.FOCUS_ALL
+	if panel_from != null:
+		panel_from.grab_focus()
+	panel_level = -1
 
 func _to_merchant():
 	get_tree().change_scene_to_file("res://scenes/merchant.tscn")
@@ -159,6 +288,12 @@ func _to_menu():
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 func _unhandled_input(event):
+	if panel != null and panel.visible:
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			Sfx.play("ui_back")
+			_close_panel()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		Sfx.play("ui_back")
 		_to_menu()

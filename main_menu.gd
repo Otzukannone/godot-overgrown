@@ -109,10 +109,9 @@ func _build_menu():
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.place(board, 289, 40, 702, 312)
 	root.add_child(board)
-	for t in [["FARM", 48.0], ["RUSH", 178.0]]:
-		var l := UI.label(t[0], 108, Color("fff7c2"), 16, Color("5a2a0a"))
-		UI.place(l, 290, t[1], 700, 130)
-		root.add_child(l)
+	var title := UI.label("OVERGROWN", 120, Color("fff7c2"), 16, Color("5a2a0a"))
+	UI.place(title, 290, 40, 700, 312)
+	root.add_child(title)
 
 	var items := [["NEW GAME", "sprout"]]
 	if Game.any_save():

@@ -64,6 +64,16 @@ const SOUNDS := {
 		"player/footstep_grass_3.wav"], "db": -4.0, "pitch": 0.08, "bus": "SFX"},
 	"tool_swap": {"files": ["player/tool_swap.wav"], "db": -10.0, "pitch": 0.0, "bus": "SFX"},
 
+	# ---- player weapons ----
+	# The cocking action plays immediately when F is pressed. The actual weapon report
+	# plays after the player's existing raise animation finishes.
+	"weapon_cock": {"files": ["weapons/weapon_cock.ogg"], "db": -1.5, "pitch": 0.015,
+		"bus": "SFX", "cooldown": 0.12},
+	"rifle_fire": {"files": ["weapons/rifle_12g_fire.ogg"], "db": 0.0, "pitch": 0.0,
+		"bus": "SFX", "cooldown": 0.08},
+	"revolver_fire": {"files": ["weapons/revolver_fire.ogg"], "db": 0.0, "pitch": 0.0,
+		"bus": "SFX", "cooldown": 0.08},
+
 	# ---- battleground: a mortar shell whistles in, then bursts (far = out in the background) ----
 	"mortar_whistle": {"files": ["battle/mortar_whistle.wav"], "db": -8.0, "pitch": 0.05,
 		"bus": "SFX"},

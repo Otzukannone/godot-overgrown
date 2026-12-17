@@ -1,7 +1,7 @@
 extends Node
 
 const PIXEL_FX := preload("res://scripts/pixel_fx.gd")
-const UI_FONT := "res://fonts/PixelifySans.ttf"
+const UI_FONT := "res://fonts/Jersey15.ttf"
 const SLOT_COUNT := 3
 const PAN_EXTRA := 200.0   # extra sky above the map that the camera can look up at
 # No field may be bigger than this, whatever a level asks for.
@@ -253,6 +253,12 @@ func _use_pixel_font():
 	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	font.hinting = TextServer.HINTING_NONE
 	ThemeDB.fallback_font = font
+	# The fallback alone is not enough (Godot's built-in theme keeps its own font), so also give the
+	# whole window a theme whose default font is the pixel font. Every Label, Button and
+	# RichTextLabel in the game inherits it.
+	var theme := Theme.new()
+	theme.default_font = font
+	get_tree().root.theme = theme
 
 func stars_for(coins: int, target: int) -> int:
 	if coins >= target * 1.5:

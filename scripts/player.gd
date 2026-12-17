@@ -247,6 +247,9 @@ func _start_fire():
 	if reload_left > 0.0:
 		message.emit("Reloading... %ds" % ceili(reload_left))
 		return
+	# Play the shared mechanical cock as soon as the player presses F.
+	# The weapon report is delayed until the raise animation finishes in _step_rifle().
+	Sfx.play("weapon_cock")
 	rstate = R_RAISE
 	rtime = 0.0
 
@@ -322,6 +325,8 @@ func _step_shells(delta: float):
 # every bird in the cone in front of us, however far away. It then takes 5s to reload.
 func _fire():
 	reload_left = RIFLE_RELOAD
+	# Match the report to the equipped weapon. This runs after the existing raise delay.
+	Sfx.play("revolver_fire" if weapon == "revolver" else "rifle_fire")
 	GameLog.add("GAME", "fired the %s" % weapon)
 	flash_t = 0.14
 	_puff_smoke()
