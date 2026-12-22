@@ -8,9 +8,11 @@ const WOOD := Color("3b2616")
 const EDGE := Color("1f130b")
 const CREAM := Color("fff7c2")
 const SEEDS := ["tomato", "corn", "melon"]
+const COIN_BAR := preload("res://scripts/coin_bar.gd")
 
 var time_label: Label
 var coin_label: Label
+var coin_bar: Control
 var bag_label: Label
 var weather_label: Label
 var bucket_plaque: Panel
@@ -31,11 +33,15 @@ func _ready():
 	add_child(time_label)
 	_icon("stopwatch", 421, 6, 64, 64)
 	# coins
-	_plaque(704, 16, 170, 48)
-	coin_label = UI.label("0", 30, Color("fde68a"), 5, EDGE)
-	UI.place(coin_label, 748, 16, 126, 48)
+	_plaque(664, 16, 210, 48)
+	coin_label = UI.label("0", 26, Color("fde68a"), 5, EDGE)
+	UI.place(coin_label, 752, 17, 118, 30)
 	add_child(coin_label)
-	_icon("coin", 664, 8, 56, 56)
+	# the stars (the coin goal) and the progress bar live inside this plaque
+	coin_bar = COIN_BAR.new()
+	UI.place(coin_bar, 660, 8, 214, 56)
+	coin_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(coin_bar)
 	# bag
 	_plaque(16, 14, 210, 48)
 	bag_label = UI.label("Bag 0/4", 28, Color.WHITE, 5, EDGE)
@@ -114,7 +120,8 @@ func set_time(seconds: float):
 		Color("ff6b5a") if s <= 10 else Color.WHITE)
 
 func set_coins(coins: int, target: int):
-	coin_label.text = "%d / %d" % [coins, target]
+	coin_label.text = "%d" % coins
+	coin_bar.set_progress(coins, target)
 
 func set_bag(count: int, capacity: int):
 	bag_label.text = "Bag %d/%d" % [count, capacity]

@@ -38,6 +38,10 @@ func _exit_tree():
 	if is_instance_valid(level) and plot != null:
 		level.claimed.erase(plot)
 
+# still flying in towards its plot (the screen-edge "!" warning follows these)
+func is_incoming() -> bool:
+	return state == State.FLY_IN
+
 func is_shootable() -> bool:
 	return state != State.FLEE
 

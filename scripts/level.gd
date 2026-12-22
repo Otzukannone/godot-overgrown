@@ -20,6 +20,7 @@ const FENCE_FX := preload("res://scripts/fence_fx.gd")
 const TERRAIN_FX := preload("res://scripts/terrain_fx.gd")
 const GULL := preload("res://scripts/hostile.gd")
 const GUN_HUD := preload("res://scripts/gun_hud.gd")
+const BIRD_WARNING := preload("res://scripts/bird_warning.gd")
 const MORTARS := preload("res://scripts/mortars.gd")
 
 @export var time_limit := 60.0
@@ -432,6 +433,9 @@ func _setup_systems(data: Dictionary):
 		var gun := GUN_HUD.new()
 		gun.player = $Player
 		$HUD.add_child(gun)
+		var warning := BIRD_WARNING.new()   # a "!" on the screen edge for birds still on their way
+		warning.level = self
+		$HUD.add_child(warning)
 	toast_label = UI.label("", 32, Color.WHITE, 8)
 	UI.place(toast_label, 240, 560, 800, 50)
 	toast_label.modulate.a = 0.0
@@ -603,6 +607,8 @@ func grocer_status(i: int) -> String:
 	var item: Dictionary = Game.GROCER[i]
 	if item.get("once", false) and lb.get(item.id, false):
 		return "ACTIVE"
+	if item.id == "heater" and heat_timer > 0.0:
+		return "ACTIVE"
 	return "%d coins" % int(item.price)
 
 # Buys GROCER[i] and returns the message to show in the list.
@@ -615,6 +621,8 @@ func buy_grocer(i: int) -> String:
 		return "Not enough coins"
 	var msg := "Bought: " + str(item.name)
 	if id == "heater":
+		if heat_timer > 0.0:
+			return "The heater is still burning"   # no stacking it while it is lit
 		if weather() != "snow":
 			return "It is not cold right now"
 		Game.money -= int(item.price)

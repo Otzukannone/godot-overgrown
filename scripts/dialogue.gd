@@ -118,7 +118,7 @@ func _pixel_figure(parent: Control, icon: Control, area: Rect2, px: int):
 	var view := SubViewport.new()
 	view.size = Vector2i(int(area.size.x / px), int(area.size.y / px))
 	view.transparent_bg = true
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE   # not ALWAYS: it would redraw every frame even while the dialogue is hidden
 	icon.size = area.size
 	icon.scale = Vector2.ONE / float(px)
 	view.add_child(icon)
