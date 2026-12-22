@@ -19,7 +19,7 @@ var shown := 0.0
 var t := 0.0
 var holder: Control
 var name_label: Label
-var text_label: Label
+var text_label: RichTextLabel   # BBCode on: [color] highlights (the suggested objective)
 var portrait
 var bust
 var next_btn: Button
@@ -47,10 +47,14 @@ func _ready():
 	UI.place(box, 68, 500, 1144, 190)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(box)
-	text_label = UI.label("", 38, INK)
-	text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	text_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	text_label = RichTextLabel.new()
+	text_label.bbcode_enabled = true
+	text_label.scroll_active = false
+	text_label.fit_content = false
+	text_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_label.add_theme_font_size_override("normal_font_size", 38)
+	text_label.add_theme_color_override("default_color", INK)
 	UI.place(text_label, 120, 565, 880, 110)
 	holder.add_child(text_label)
 
@@ -163,7 +167,7 @@ func _show_line():
 	shown = 0.0
 
 func _total() -> int:
-	return text_label.text.length()
+	return text_label.get_parsed_text().length()
 
 func _advance():
 	Sfx.play("ui_click")

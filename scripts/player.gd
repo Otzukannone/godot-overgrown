@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal delivered(value)       # coins for everything in the bag
+signal delivered_crops(counts)   # {"corn": 3, ...} what was delivered, for the side objective
 signal message(text)          # short hint for the HUD
 signal bag_changed
 signal grocer_requested
@@ -621,11 +622,14 @@ func _interact():
 			message.emit("Bag is empty")
 			return
 		var value := 0
+		var counts := {}
 		for id in bag:
 			value += int(Game.CROPS[id].value)
+			counts[id] = int(counts.get(id, 0)) + 1
 		GameLog.add("GAME", "delivered %d crops for %d coins" % [bag.size(), value])
 		Sfx.play("coin_multi" if bag.size() >= 3 else "coin_sell")
 		bag.clear()
+		delivered_crops.emit(counts)
 		delivered.emit(value)
 		bag_changed.emit()
 		message.emit("+%d delivered!" % value)
@@ -639,7 +643,14 @@ func _interact():
 	var plot = _nearest("plots")
 	if plot == null:
 		return
-	if plot.is_ready():
+	if plot.is_rotten():
+		plot.clear_rot()
+		message.emit("Rotten! Cleared it away")
+	elif plot.needs_shake():
+		plot.shake()   # too much snow on it: shake it clean first, then pick it
+	elif plot.shaking > 0.0:
+		pass
+	elif plot.is_ready():
 		if bag.size() >= max_bag:
 			message.emit("Bag full! Deliver to the bin")
 			return

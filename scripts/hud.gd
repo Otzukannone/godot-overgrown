@@ -15,6 +15,8 @@ var coin_label: Label
 var coin_bar: Control
 var bag_label: Label
 var weather_label: Label
+var objective_plaque: Panel
+var objective_label: Label
 var bucket_plaque: Panel
 var bucket_label: Label
 var slots: Array[Panel] = []
@@ -47,6 +49,17 @@ func _ready():
 	bag_label = UI.label("Bag 0/4", 28, Color.WHITE, 5, EDGE)
 	UI.place(bag_label, 16, 14, 210, 48)
 	add_child(bag_label)
+	# the suggested objective (only when the level has one)
+	objective_plaque = Panel.new()
+	objective_plaque.add_theme_stylebox_override("panel", UI.box(WOOD, Color("a7791f"), 5, 10))
+	UI.place(objective_plaque, 16, 68, 340, 40)
+	objective_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	objective_plaque.visible = false
+	add_child(objective_plaque)
+	objective_label = UI.label("", 22, Color.WHITE, 5, EDGE)
+	UI.place(objective_label, 16, 68, 340, 40)
+	objective_label.visible = false
+	add_child(objective_label)
 	# bucket (only on the watering levels)
 	bucket_plaque = Panel.new()
 	bucket_plaque.add_theme_stylebox_override("panel", UI.box(WOOD, EDGE, 5, 10))
@@ -138,6 +151,18 @@ func set_bucket(enabled: bool, splashes: int, capacity: int):
 
 func set_weather(text: String):
 	weather_label.text = text
+
+# The suggested objective, e.g. "Tomatoes 3/8  Corn 2/6". Hidden when there is none.
+func set_objective(text: String, done: bool):
+	if objective_plaque == null:
+		return
+	objective_plaque.visible = text != ""
+	objective_label.visible = text != ""
+	objective_label.text = text
+	objective_label.add_theme_color_override("font_color", Color("b9f27a") if done else Color.WHITE)
+	var y := 112.0 if bucket_plaque.visible else 68.0
+	objective_plaque.position.y = y
+	objective_label.position.y = y
 
 func set_seed(id: String):
 	if id != selected:

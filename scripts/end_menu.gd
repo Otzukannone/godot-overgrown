@@ -15,6 +15,7 @@ const ART := preload("res://scripts/shop_art.gd")
 var card: Control
 var title_label: Label
 var star_icon
+var objective_label: Label
 var coins_label: Label
 var banked_label: Label
 var retry_btn: Button
@@ -58,11 +59,14 @@ func _ready():
 	UI.place(star_icon, 100, 120, 400, 100)
 	card.add_child(star_icon)
 	coins_label = UI.label("", 36, UI.INK)
-	UI.place(coins_label, 0, 238, 600, 50)
+	UI.place(coins_label, 0, 226, 600, 44)
 	card.add_child(coins_label)
 	banked_label = UI.label("", 26, Color("7a3a10"))
-	UI.place(banked_label, 0, 288, 600, 40)
+	UI.place(banked_label, 0, 266, 600, 34)
 	card.add_child(banked_label)
+	objective_label = UI.label("", 22, Color("5a3a12"))
+	UI.place(objective_label, 0, 300, 600, 32)
+	card.add_child(objective_label)
 
 	caption = UI.label("", 26, UI.INK)
 	UI.place(caption, 0, 444, 600, 32)
@@ -104,6 +108,15 @@ func open(r: Dictionary):
 	star_icon.count = int(r.stars)
 	star_icon.queue_redraw()
 	coins_label.text = "Coins: %d / %d" % [int(r.coins), int(r.target)]
+	var ot := str(r.get("objective_text", ""))
+	if ot == "":
+		objective_label.text = ""
+	elif bool(r.get("objective_done", false)):
+		objective_label.text = "Suggested objective: DONE  +%d coins" % int(r.get("objective_reward", 0))
+		objective_label.add_theme_color_override("font_color", Color("2e7d32"))
+	else:
+		objective_label.text = "Suggested objective: %s" % ot
+		objective_label.add_theme_color_override("font_color", Color("5a3a12"))
 	if cleared:
 		banked_label.text = "+%d coins banked" % int(r.banked)
 	else:

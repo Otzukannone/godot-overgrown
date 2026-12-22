@@ -31,6 +31,8 @@ const OPTION_DEFS := [
 #   "scatter": 0.35 + "seed": 7  -> that share of the cells is left empty, in groups
 #                                  (blocks of plots with open ground between them)
 #   "layout": ["##..##", ".####."] -> draw the field yourself: # = plot, . = empty
+# Suggested objective (level 3 on, see roll_objective): a random "deliver N of these crops" goal,
+# rolled each time a level starts from the seeds the player has bought. Briefed in the intro.
 const LEVELS := [
 	{"name": "Overgrown Lands", "theme": "green", "weather": "sunny",
 		"weather_plan": [[0, "sunny"], [70, "cloudy"], [110, "sunny"]],
@@ -38,27 +40,39 @@ const LEVELS := [
 	{"name": "Island", "theme": "island", "weather": "cloudy",
 		"weather_plan": [[0, "cloudy"], [50, "light_rain"], [120, "rain"]],
 		"time": 210.0, "target": 245, "grow": 15.0,
-		# small plots far apart: 2x2, 3x3, 1x3, 3x1, 2x2 and one more 3x1
+		# small groups of plots with a one-plot lane between them, all close to the bin
 		"layout": [
-			"##.........#...",
-			"##...###...#...",
-			".....###...#...",
-			".....###.......",
-			".............##",
-			"...###..###..##",
+			"##.###.###",
+			"##.###.###",
+			"..........",
+			"###.##.###",
+			"##......##",
 		],
-		"hostiles": {"kind": "gull", "first": 25.0, "every": 26.0, "flock": 2}},
+		"hostiles": {"kind": "gull", "first": 16.0, "every": 15.0, "flock": 3}},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry", "watering": true,
 		"weather_plan": [[0, "sunny"], [45, "dry"]],
-		"time": 240.0, "target": 390, "grow": 18.0, "cols": 10, "rows": 5,
-		"scatter": 0.35, "seed": 7},
+		"time": 240.0, "target": 390, "grow": 18.0,
+		"layout": [
+			"###.##.###",
+			"###.##.###",
+			"..........",
+			"##.###.##.",
+			"##.###.##.",
+		]},
 	# the same desert, but crows and a revolver, and a bigger field
 	{"name": "Wild West", "theme": "desert", "weather": "dry", "watering": true,
 		"weather_plan": [[0, "sunny"], [40, "dry"]],
-		"time": 270.0, "target": 435, "grow": 18.5, "cols": 12, "rows": 5,
-		"scatter": 0.35, "seed": 9,
-		"hostiles": {"kind": "crow", "weapon": "revolver", "first": 30.0, "every": 28.0,
-			"flock": 2}},
+		"time": 270.0, "target": 435, "grow": 18.5,
+		# thin at the top, heavy at the bottom (the bin is below the field)
+		"layout": [
+			"...##..##...",
+			".##..##..##.",
+			"###.###.####",
+			"###.###.####",
+			".##..##..##.",
+		],
+		"hostiles": {"kind": "crow", "weapon": "revolver", "first": 18.0, "every": 12.0,
+			"flock": 3}},
 	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
 		"weather_plan": [[0, "cloudy"], [35, "snow"]],
 		"time": 300.0, "target": 480, "grow": 19.0, "cols": 14, "rows": 6,
@@ -68,11 +82,11 @@ const LEVELS := [
 		"time": 355.0, "target": 665, "grow": 20.0,
 		"layout": [
 			"#####.#####.######",
+			"..###.......###...",
 			"#####.#####.######",
+			"..###.......###...",
 			"#####.#####.######",
-			"#####.#####.######",
-			"#####.#####.######",
-			"#####.#####.######",
+			"..###.#####.###...",
 		],
 		# mortar shells drop from the top right (see scripts/mortars.gd):
 		# "first" = seconds until the first one, "every" = seconds between shells (+-25%),
@@ -149,11 +163,11 @@ const DIALOGUE := {
 	4: {"name": "Snow Keeper", "shirt": Color("2563a8"), "bearded": true,
 		"intro": [
 			"Welcome to Frostbite Valley. Everything grows slowly in the cold.",
-			"The grocer sells a Heater Fire. It melts the cold away for a short while.",
-			"Plant while the fire burns, and keep your boots moving!",
+			"Ripe crops collect snow. Two piles or more and you have to shake it off first: press E.",
+			"Pick them early, and keep your boots moving!",
 		],
 		"win": ["The valley is green under the snow!", "Thank you. Warm soup is on me."],
-		"fail": ["The frost won this time...", "Light the heater earlier, and try again."]},
+		"fail": ["The frost won this time...", "Shake the snow off sooner, and try again."]},
 	5: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
 		"intro": [
 			"The front line has passed, but the town still needs food.",
@@ -167,12 +181,13 @@ const DIALOGUE := {
 # grow = how many times longer than a tomato; value = coins when delivered
 const CROPS := {
 	"tomato": {"name": "Tomato", "grow": 1.0, "value": 10, "color": Color(0.9, 0.15, 0.15),
-		"art_size": Vector2(28, 36)},
+		"art_size": Vector2(28, 36), "rot": 80.0},
 	"corn": {"name": "Corn", "grow": 1.7, "value": 30, "color": Color(0.98, 0.8, 0.08),
-		"art_size": Vector2(24, 50)},
+		"art_size": Vector2(24, 50), "rot": 48.0},
 	"melon": {"name": "Melon", "grow": 2.5, "value": 70, "color": Color(0.09, 0.64, 0.29),
-		"art_size": Vector2(40, 30)},
+		"art_size": Vector2(40, 30), "rot": 30.0},
 }
+# "rot" = seconds a ripe crop can stand before it rots (tomato slow, corn medium, melon fast)
 # how fast crops grow in each weather, and the colour wash over the screen
 const WEATHER_GROW := {
 	"sunny": 1.15, "clear": 1.0, "cloudy": 0.9, "light_rain": 1.15,
@@ -186,7 +201,7 @@ const WEATHER_GROW := {
 const BUCKET_BASE := 3
 const SPLASH_PLOTS := 5
 const PARCHED_GROW := 0.4
-const WATER_TIME := 60.0
+const WATER_TIME := 38.0
 const WATER_GROW := 1.4
 const WEATHER_TINT := {
 	"sunny": Color(1.0, 0.95, 0.7, 0.06), "cloudy": Color(0.5, 0.55, 0.62, 0.18),
@@ -212,7 +227,6 @@ const SHOP := [
 # Grocer: bought during a level, lasts for that level only
 const GROCER := [
 	{"id": "pawang", "name": "Call the Pawang (40% rain)", "price": 25},
-	{"id": "heater", "name": "Heater Fire (no cold, 20s)", "price": 55},
 	{"id": "air", "name": "Air Support: Cloud Seeding (rain)", "price": 70},
 	{"id": "shoes", "name": "Sprint Tonic (+15% speed)", "price": 40, "once": true},
 	{"id": "fert", "name": "Miracle Mix (+25% growth)", "price": 50, "once": true},
@@ -268,6 +282,78 @@ func stars_for(coins: int, target: int) -> int:
 	if coins >= target:
 		return 1
 	return 0
+
+# ---------- suggested objectives ----------
+const OBJECTIVE_FROM_LEVEL := 2   # level 3 on (levels 1 and 2 have none)
+const OBJECTIVE_MIN := 10
+const OBJECTIVE_MAX := 25
+var last_objective := {}          # {"level": i, "goal": {...}}: kept on a retry so it does not change
+
+func unlocked_seeds() -> Array:
+	var list := ["tomato"]
+	for id in ["corn", "melon"]:
+		if int(upgrades.get(id, 0)) >= 1:
+			list.append(id)
+	return list
+
+# A random goal {crop: amount}, 10-25 crops in total, from the seeds bought so far. Nothing is
+# suggested before the player has bought a seed (only the free tomato), or on levels 1 and 2.
+# With more seeds: one crop for the whole amount, or the amount split between tomato and one other.
+func roll_objective(level_index: int) -> Dictionary:
+	if level_index < OBJECTIVE_FROM_LEVEL:
+		return {}
+	var seeds := unlocked_seeds()
+	if seeds.size() < 2:
+		return {}
+	var n := randi_range(OBJECTIVE_MIN, OBJECTIVE_MAX)
+	var goal := {}
+	if randi() % 2 == 0:
+		goal[str(seeds.pick_random())] = n
+	else:
+		var others := seeds.filter(func(s): return s != "tomato")
+		var tomatoes := randi_range(int(ceil(n * 0.25)), int(floor(n * 0.75)))
+		goal["tomato"] = tomatoes
+		goal[str(others.pick_random())] = n - tomatoes
+	return goal
+
+func crop_plural(id: String) -> String:
+	return {"tomato": "tomatoes", "corn": "corn", "melon": "melons"}.get(id, id)
+
+# How each character asks for the suggested objective ({goal} = "14 tomatoes and 6 corn"),
+# keyed by level index. One of the two is picked at random.
+const OBJECTIVE_ASK := {
+	2: ["It would be best if you could get me {goal}. I'll pay a little extra for them.",
+		"If you can bring {goal}, I will really appreciate it. There is a bonus in it for you."],
+	3: ["Tell you what, partner: bring in {goal} and the town pays you something extra.",
+		"If you can round up {goal} on top of your quota, I will throw in a bonus."],
+	4: ["I will throw in some more coins if you can get me {goal}.",
+		"The soup needs {goal}. Bring them over and I will make it worth your while."],
+	5: ["Orders from above: deliver {goal}. Get it done and there is a bonus waiting.",
+		"If you can get {goal} to the bin, soldier, the town will pay extra."],
+}
+const OBJECTIVE_REWARD := 0.8   # the bonus is 80% of what those crops are worth, rounded up to 5
+
+func objective_briefing(level_index: int, goal: Dictionary) -> String:
+	var asks: Array = OBJECTIVE_ASK.get(level_index, ["Suggested objective: deliver {goal}."])
+	return str(asks.pick_random()).replace("{goal}", objective_text(goal, true))
+
+# Extra coins for completing the objective: ~20% below the crops' worth, rounded up to 5.
+func objective_reward(goal: Dictionary) -> int:
+	var worth := 0
+	for id in goal:
+		worth += int(goal[id]) * int(CROPS[id].value)
+	return int(ceil(float(worth) * OBJECTIVE_REWARD / 5.0)) * 5
+
+# "14 tomatoes and 6 corn". With `colored`, the plant names get a BBCode blue (dialogue only).
+const OBJECTIVE_BLUE := "#1d4ed8"
+func objective_text(goal: Dictionary, colored := false) -> String:
+	var parts: Array = []
+	for id in goal:
+		var name := crop_plural(str(id))
+		if colored:
+			name = "[color=%s]%s[/color]" % [OBJECTIVE_BLUE, name]
+		parts.append("%d %s" % [int(goal[id]), name])
+	return " and ".join(parts)
 
 # ---------- save slots ----------
 func slot_path(n: int) -> String:

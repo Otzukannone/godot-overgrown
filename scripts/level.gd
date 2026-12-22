@@ -36,7 +36,8 @@ var world := Rect2()
 
 var base_weather := "clear"
 var rain_timer := 0.0
-var heat_timer := 0.0        # the grocer's heater cancels the cold in the snow
+var objective := {}          # suggested objective {crop: amount}, empty = none
+var obj_have := {}           # {crop: delivered so far}
 var played := 0.0            # seconds of match played, drives the weather plan
 var plan: Array = []
 var lb := {}                  # grocer items bought during this level
@@ -108,6 +109,18 @@ func _ready():
 	_add_camera()
 
 	$Player.delivered.connect(_on_delivered)
+	$Player.delivered_crops.connect(_on_crops_delivered)
+	# a retry (R / pause menu) keeps the goal it had; a fresh start rolls a new one
+	var kept: Dictionary = Game.last_objective
+	if Game.skip_intro_once and int(kept.get("level", -1)) == Game.current_level:
+		objective = kept.goal
+	else:
+		objective = Game.roll_objective(Game.current_level)
+	Game.last_objective = {"level": Game.current_level, "goal": objective}
+	for id in objective:
+		obj_have[id] = 0
+	if not objective.is_empty():
+		GameLog.add("GAME", "suggested objective: %s" % Game.objective_text(objective))
 	time_left = time_limit
 	$HUD/MessageLabel.visible = false
 	_setup_systems(data)
@@ -224,8 +237,6 @@ func _process(delta):
 		return
 	if rain_timer > 0.0:
 		rain_timer = maxf(0.0, rain_timer - delta)
-	if heat_timer > 0.0:
-		heat_timer = maxf(0.0, heat_timer - delta)
 	played += delta
 	_apply_plan()
 	var now := weather()
@@ -288,6 +299,34 @@ func _on_delivered(value):
 	coins += value
 	_update_hud()
 
+# counts = {"corn": 3, ...} what the bag held at the bin
+func _on_crops_delivered(counts: Dictionary):
+	if objective.is_empty():
+		return
+	var was_done := _objective_done()
+	for id in objective:
+		obj_have[id] = int(obj_have[id]) + int(counts.get(id, 0))
+	if not was_done and _objective_done():
+		var reward := Game.objective_reward(objective)
+		coins += reward
+		show_toast("Objective complete! +%d bonus coins" % reward)
+		Sfx.play("coin_multi")
+	_update_hud()
+
+func _objective_done() -> bool:
+	for id in objective:
+		if int(obj_have[id]) < int(objective[id]):
+			return false
+	return not objective.is_empty()
+
+# "Tomatoes 3/8  Corn 2/6" for the HUD
+func _objective_line() -> String:
+	var parts: Array = []
+	for id in objective:
+		parts.append("%s %d/%d" % [Game.crop_plural(str(id)).capitalize(),
+			mini(int(obj_have[id]), int(objective[id])), int(objective[id])])
+	return "  ".join(parts)
+
 func _finish():
 	running = false
 	Sfx.stop_ambience(1.0)
@@ -308,6 +347,8 @@ func _finish():
 	end_kind = "win" if cleared else "fail"
 	end_result = {
 		"cleared": cleared, "stars": earned, "coins": coins, "target": target_coins,
+		"objective_text": _objective_line(), "objective_done": _objective_done(),
+		"objective_reward": Game.objective_reward(objective) if _objective_done() else 0,
 		"banked": banked, "has_next": Game.current_level < Game.LEVELS.size() - 1,
 		"has_dialogue": false,
 	}
@@ -342,9 +383,8 @@ func _update_hud():
 	var weather_text := w.replace("_", " ").to_upper()
 	if rain_timer > 0.0 and w == "rain":
 		weather_text += "  %ds" % int(ceil(rain_timer))
-	if heat_timer > 0.0:
-		weather_text += "  HEAT %ds" % int(ceil(heat_timer))
 	hud.set_weather(weather_text)
+	hud.set_objective(_objective_line(), _objective_done())
 	var goal: Color = Game.WEATHER_TINT.get(w, Color(0, 0, 0, 0))
 	tint.color = tint.color.lerp(goal, 0.08)   # fades between weathers
 	fx.mode = w
@@ -421,6 +461,9 @@ func _setup_systems(data: Dictionary):
 		_restore_end_menu.call_deferred()
 	elif Game.skip_intro_once:
 		Game.skip_intro_once = false
+		if not objective.is_empty():   # no intro on a retry, so remind them here
+			show_toast.call_deferred("Suggested objective: %s (+%d coins)" %
+				[Game.objective_text(objective), Game.objective_reward(objective)])
 		Sfx.play("level_start")
 	else:
 		_start_talk.call_deferred("intro")
@@ -541,8 +584,6 @@ func grow_mul(wet := false) -> float:
 	var m := 1.0 + 0.06 * int(Game.upgrades.get("fert", 0))
 	var w := weather()
 	var factor := float(Game.WEATHER_GROW.get(w, 1.0))
-	if w == "snow" and heat_timer > 0.0:
-		factor = 1.0   # the heater fire keeps the cold away
 	if wet:
 		factor = maxf(factor, Game.WATER_GROW)   # a splash from the bucket beats a dry sky
 	elif watering:
@@ -587,7 +628,7 @@ func _close_grocer():
 	shopping = false
 	$Player.frozen = false
 
-# Which GROCER entries this level sells: rain items normally, the heater in the snow.
+# Which GROCER entries this level sells: the rain items, except in the snow.
 func grocer_indices() -> Array:
 	var snowy := base_weather == "snow"
 	for step in plan:
@@ -598,16 +639,12 @@ func grocer_indices() -> Array:
 		var id: String = Game.GROCER[i].id
 		if snowy and (id == "pawang" or id == "air"):
 			continue
-		if not snowy and id == "heater":
-			continue
 		list.append(i)
 	return list
 
 func grocer_status(i: int) -> String:
 	var item: Dictionary = Game.GROCER[i]
 	if item.get("once", false) and lb.get(item.id, false):
-		return "ACTIVE"
-	if item.id == "heater" and heat_timer > 0.0:
 		return "ACTIVE"
 	return "%d coins" % int(item.price)
 
@@ -620,15 +657,7 @@ func buy_grocer(i: int) -> String:
 	if Game.money < int(item.price):
 		return "Not enough coins"
 	var msg := "Bought: " + str(item.name)
-	if id == "heater":
-		if heat_timer > 0.0:
-			return "The heater is still burning"   # no stacking it while it is lit
-		if weather() != "snow":
-			return "It is not cold right now"
-		Game.money -= int(item.price)
-		heat_timer = 20.0
-		msg = "Heater lit! (20s)"
-	elif id == "pawang" or id == "air":
+	if id == "pawang" or id == "air":
 		if weather() == "rain" or weather() == "storm":
 			return "It is already raining!"
 		Game.money -= int(item.price)
@@ -704,7 +733,9 @@ func _make_sign(text: String, spot: Vector2):
 # kind is "intro", "win" or "fail". The camera looks up at the sky while people talk.
 func _start_talk(kind: String):
 	var d: Dictionary = Game.DIALOGUE.get(Game.current_level, {})
-	var lines: Array = d.get(kind, [])
+	var lines: Array = d.get(kind, []).duplicate()
+	if kind == "intro" and not objective.is_empty():
+		lines.append(Game.objective_briefing(Game.current_level, objective))
 	talk_kind = kind
 	if lines.is_empty():
 		_after_talk()
