@@ -209,6 +209,20 @@ func _draw():
 				draw_rect(Rect2(-12, ly, 9, 1.5), Color("8a6a40"))
 				draw_rect(Rect2(4, ly, 9, 1.5), Color("8a6a40"))
 			draw_rect(Rect2(-1, -14, 2, 24), Color("c0702c"))
+		"epilogue":   # a closed storybook with a small sunrise and sprout
+			var k := minf(size.x, size.y) / 40.0
+			draw_set_transform(c, 0.0, Vector2(k, k))
+			draw_rect(Rect2(-17, -13, 34, 26), Color("49351f"))
+			draw_rect(Rect2(-15, -11, 30, 22), Color("d7a84b"))
+			draw_rect(Rect2(-12, -8, 24, 16), Color("f3e6c4"))
+			draw_rect(Rect2(-1, -8, 2, 16), Color("9a6a35"))
+			draw_circle(Vector2(5, -2), 5, Color("e9a83a"))
+			draw_rect(Rect2(-9, 4, 18, 2), Color("8b6a40"))
+			draw_line(Vector2(0, 8), Vector2(0, 2), Color("4b8b42"), 2.0)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(0, 5), Vector2(-7, 1), Vector2(-5, 7)]), Color("4f963f"))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(0, 3), Vector2(7, -1), Vector2(5, 5)]), Color("6eaa4c"))
 		"play":
 			var s := minf(size.x, size.y) / 40.0
 			draw_set_transform(c, 0.0, Vector2(s, s))

@@ -785,6 +785,13 @@ func _after_talk():
 		if gear_shown:
 			show_toast("Ready! Press F to fire")
 	else:
+		# The first successful clear of Level 6 flows straight into the epilogue.
+		# The story flag is saved when the sequence finishes (or is skipped).
+		if talk_kind == "win" and Game.current_level == Game.LEVELS.size() - 1 and not Game.epilogue_seen:
+			Game.story_kind = "epilogue"
+			Game.after_prologue = "res://scenes/level_select.tscn"
+			get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)
+			return
 		_show_end_menu()
 
 func _show_end_menu():

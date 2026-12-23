@@ -6,8 +6,8 @@ extends Control
 const ART := preload("res://scripts/prologue_art.gd")
 const DIALOGUE := preload("res://scripts/dialogue.gd")
 
-# one entry per still: the art id (prologue_art.gd) and the narration lines
-const SLIDES := [
+# One entry per still: the art id (prologue_art.gd) and its narration lines.
+const PROLOGUE_SLIDES := [
 	{"art": "city", "lines": [
 		"The city ran out of food slowly, then all at once.",
 		"The dairy shut its shutters first. Soon the queues outside the ration hatch were longer than the shelves were full.",
@@ -22,11 +22,33 @@ const SLIDES := [
 	]},
 ]
 
+# The epilogue picks up after the Battleground and closes the farmer's story.
+const EPILOGUE_SLIDES := [
+	{"art": "epilogue_review", "lines": [
+		"When the last storm passed, the front line finally fell quiet. The harvest had made it through.",
+		"Back at the lab, the team compared every report: the island rain, the dry fields, the western valley, the snow, and the crops grown under fire.",
+	]},
+	{"art": "epilogue_handover", "lines": [
+		"The scientists returned to Old Elm with more than a crate of seeds. They brought the results, the tools, and a plan the whole town could use.",
+		"The old farmer listened, then handed the first new seedlings to the people who had come to help.",
+	]},
+	{"art": "epilogue_harvest", "lines": [
+		"Soon, neighboring farms began planting again. One plot became a field; one field became a market full of food.",
+		"The work was shared now. No single farmer, scientist, or soldier had to carry it alone.",
+	]},
+	{"art": "epilogue_sunrise", "lines": [
+		"At sunrise, the farmer stood above the fields and watched the town wake up to a different kind of morning.",
+		"Overgrown had started as one stubborn seedling. It became a future the whole town could grow for itself.",
+	]},
+]
+
 var art: Control
 var shot: TextureRect
 var dialogue
+var story_kind := "prologue"
 
 func _ready():
+	story_kind = Game.story_kind
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color.BLACK
@@ -55,8 +77,14 @@ func _ready():
 	_run()
 
 func _run() -> void:
-	Sfx.play_ambience("drylands", "dry")   # a thin desolate wind under the narration
-	for s in SLIDES:
+	# Keep the quiet opening ambience for the prologue; the epilogue uses the calmer
+	# farm atmosphere so the final sequence feels like a return home.
+	if story_kind == "epilogue":
+		Sfx.play_ambience("green")
+	else:
+		Sfx.play_ambience("drylands", "dry")
+	var slides: Array = EPILOGUE_SLIDES if story_kind == "epilogue" else PROLOGUE_SLIDES
+	for s in slides:
 		art.slide = s.art
 		art.queue_redraw()
 		await get_tree().process_frame
@@ -69,8 +97,16 @@ func _run() -> void:
 		var tw := create_tween()
 		tw.tween_property(shot, "modulate:a", 0.0, 0.6)
 		await tw.finished
+	# Mark the sequence seen even if the player skips it with Esc. If the game
+	# closes before this point, the save flag remains false and it resumes next load.
+	if story_kind == "epilogue":
+		Game.epilogue_seen = true
+	else:
+		Game.prologue_seen = true
+	Game.save_game()
 	_leave()
 
 func _leave() -> void:
 	Sfx.stop_ambience(0.5)
+	Game.story_kind = "prologue"
 	get_tree().change_scene_to_file(Game.after_prologue)

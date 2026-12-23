@@ -265,8 +265,7 @@ func _slot_pressed(i: int):
 			return
 		Game.new_game(i)
 		Game.current_level = 0
-		Game.after_prologue = LEVEL_SELECT
-		get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)   # a new game starts with the prologue
+		_play_story("prologue")
 		return
 	else:
 		if not has:
@@ -274,7 +273,18 @@ func _slot_pressed(i: int):
 			return
 		Game.load_slot(i)
 	Game.current_level = Game.first_open_level()
-	get_tree().change_scene_to_file(LEVEL_SELECT)
+	# Resume a story sequence if the player closed the game before it finished.
+	if not Game.prologue_seen:
+		_play_story("prologue")
+	elif Game.final_level_cleared() and not Game.epilogue_seen:
+		_play_story("epilogue")
+	else:
+		get_tree().change_scene_to_file(LEVEL_SELECT)
+
+func _play_story(kind: String):
+	Game.story_kind = kind
+	Game.after_prologue = LEVEL_SELECT
+	get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)
 
 func _ask_delete(i: int):
 	_confirm("Delete Slot %d?" % (i + 1), func():

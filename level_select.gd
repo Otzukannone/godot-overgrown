@@ -91,6 +91,35 @@ func _ready():
 	pro.focus_neighbor_bottom = pro.get_path_to(buttons[0])
 	pro.focus_neighbor_left = NodePath(".")
 	pro.focus_neighbor_right = NodePath(".")
+
+	# Once the final level is cleared, the matching storybook icon replays the epilogue.
+	if Game.final_level_cleared():
+		var epilogue := Button.new()
+		var ep_pos := _epilogue_pos()
+		UI.place(epilogue, ep_pos.x - 34.0, ep_pos.y - 34.0, 68, 68)
+		epilogue.pivot_offset = Vector2(34, 34)
+		var ecol := Color("557b46")
+		epilogue.add_theme_stylebox_override("normal", UI.round_box(ecol, Color.WHITE, 4, 34))
+		for k in ["hover", "pressed", "focus"]:
+			epilogue.add_theme_stylebox_override(k,
+				UI.round_box(ecol.lightened(0.15), UI.CREAM, 6, 34, k != "focus"))
+		epilogue.set_meta("sfx", "ui_click")
+		epilogue.pressed.connect(_to_epilogue)
+		UI.grab_on_hover(epilogue)
+		add_child(epilogue)
+		var eico = ICONS.new()
+		eico.kind = "epilogue"
+		UI.place(eico, 0, 0, 68, 68)
+		epilogue.add_child(eico)
+		var elabel := UI.label("EPILOGUE", 18, Color.WHITE, 5)
+		UI.place(elabel, ep_pos.x - 62.0, ep_pos.y + 38.0, 124, 24)
+		add_child(elabel)
+		buttons[Game.LEVELS.size() - 1].focus_neighbor_bottom = buttons[Game.LEVELS.size() - 1].get_path_to(epilogue)
+		epilogue.focus_neighbor_top = epilogue.get_path_to(buttons[Game.LEVELS.size() - 1])
+		epilogue.focus_neighbor_bottom = NodePath(".")
+		epilogue.focus_neighbor_left = NodePath(".")
+		epilogue.focus_neighbor_right = NodePath(".")
+
 	var menu_btn := UI.wood_button("MENU", 26)
 	UI.place(menu_btn, 30, 30, 170, 60)
 	menu_btn.pressed.connect(_to_menu)
@@ -132,7 +161,20 @@ func _pos(i: int) -> Vector2:
 	var step := 190.0 if Game.LEVELS.size() > 5 else 235.0
 	var col := i % per_row
 	var row := floori(float(i) / per_row)
-	return Vector2(150.0 + col * step, 380.0 + row * 210.0 + (-50.0 if col % 2 == 1 else 50.0))
+	var p := Vector2(150.0 + col * step, 380.0 + row * 210.0 + (-50.0 if col % 2 == 1 else 50.0))
+	# Follow the marked route: lift Level 2, drop Level 5 slightly, and lift Level 6.
+	match i:
+		1:
+			p += Vector2(24.0, -38.0)
+		4:
+			p += Vector2(22.0, 50.0)
+		5:
+			p += Vector2(24.0, -50.0)
+	return p
+
+func _epilogue_pos() -> Vector2:
+	# The ending book sits beneath the last level, matching the Intro badge's scale.
+	return _pos(Game.LEVELS.size() - 1) + Vector2(-12.0, 184.0)
 
 func _make_level_button(i: int):
 	var p := _pos(i)
@@ -308,6 +350,12 @@ func _to_merchant():
 	get_tree().change_scene_to_file("res://scenes/merchant.tscn")
 
 func _to_prologue():
+	Game.story_kind = "prologue"
+	Game.after_prologue = "res://scenes/level_select.tscn"
+	get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)
+
+func _to_epilogue():
+	Game.story_kind = "epilogue"
 	Game.after_prologue = "res://scenes/level_select.tscn"
 	get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)
 

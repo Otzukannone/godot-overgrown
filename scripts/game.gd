@@ -244,7 +244,10 @@ var return_end := {}         # that end menu's result, so it can be shown again
 var end_kind_back := "win"
 var skip_intro_once := false   # set when a level is restarted with R
 const PROLOGUE_SCENE := "res://scenes/prologue.tscn"
-var after_prologue := "res://scenes/level_select.tscn"   # where the prologue goes when it ends
+var after_prologue := "res://scenes/level_select.tscn"   # where a story sequence returns
+var story_kind := "prologue"   # "prologue" or "epilogue"; both reuse the framed story scene
+var prologue_seen := false     # stored per save slot; first-time intro only
+var epilogue_seen := false     # stored per save slot; final story only plays once automatically
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0
 var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
@@ -393,6 +396,9 @@ func new_game(n: int):
 	upgrades = {"bag": 0, "boots": 0, "fert": 0, "bucket": 0, "corn": 0, "melon": 0}
 	boosts = {"drink": false, "time": false}
 	seed_id = "tomato"
+	prologue_seen = false
+	epilogue_seen = false
+	story_kind = "prologue"
 	save_game()
 
 func load_slot(n: int) -> bool:
@@ -410,6 +416,12 @@ func load_slot(n: int) -> bool:
 	for k in boosts:
 		boosts[k] = bool(b.get(k, false)) if b is Dictionary else false
 	seed_id = str(d.get("seed", "tomato"))
+	# Older save files predate story flags; they were created by a version where
+	# every new game already showed the prologue, so treat the old intro as seen.
+	prologue_seen = bool(d.get("prologue_seen", true))
+	epilogue_seen = bool(d.get("epilogue_seen",
+		int(stars.get(str(LEVELS.size() - 1), 0)) > 0))
+	story_kind = "prologue"
 	return true
 
 func delete_slot(n: int):
@@ -424,7 +436,8 @@ func save_game():
 	var f := FileAccess.open(slot_path(current_slot), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"money": money, "stars": stars,
-			"upgrades": upgrades, "boosts": boosts, "seed": seed_id}))
+			"upgrades": upgrades, "boosts": boosts, "seed": seed_id,
+			"prologue_seen": prologue_seen, "epilogue_seen": epilogue_seen}))
 
 # helpers for the slot cards
 func cleared_levels(d: Dictionary) -> int:
@@ -449,6 +462,9 @@ func first_open_level() -> int:
 	while s < LEVELS.size() - 1 and int(stars.get(str(s), 0)) > 0:
 		s += 1
 	return s
+
+func final_level_cleared() -> bool:
+	return int(stars.get(str(LEVELS.size() - 1), 0)) > 0
 
 # ---------- options ----------
 func load_options():
