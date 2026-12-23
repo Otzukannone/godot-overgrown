@@ -61,6 +61,8 @@ const SKY_TOP := {
 
 var theme_id := "green"
 var layer := "back"
+var train := false   # a distant train on a track, with riders (level data "vista_train")
+var crows := false   # a murder of crows circling in the sky (level data "vista_crows")
 var t := 0.0
 var _redraw_accum := 0.0
 var _battle_cache_width := -1.0
@@ -325,6 +327,206 @@ func _back_desert():
 			Vector2(x - 90, 190), Vector2(x - 70, 112), Vector2(x + 70, 112), Vector2(x + 90, 190)]),
 			Color("c88a4e"))
 	_ridge(140, 8, 0.005, 1.0, Color("e0a35a"), BASE_H)
+	if crows:
+		_crow_circle()
+	if train:
+		_train_scene()
+
+# Wing poses for the circling crows (7 x 3 art pixels): up, level, down, level.
+const CROW_FRAMES := [
+	["x.....x", ".x...x.", "..xxx.."],
+	["xx...xx", "..xxx..", "...x..."],
+	["..xxx..", ".x.x.x.", "x..x..x"],
+	["xx...xx", "..xxx..", "...x..."],
+]
+
+# Who is in the circle, as shares of the level: [joins at, leaves at] (leave > 1 = stays).
+# One or two crows at the start, the circle fills up to ~10 at about 3/4 of the level, and a few
+# drift away again before the end.
+const CROW_PLAN := [
+	[0.00, 9.0], [0.04, 0.50], [0.10, 9.0], [0.18, 0.62], [0.28, 9.0], [0.36, 9.0],
+	[0.44, 0.88], [0.52, 9.0], [0.58, 0.92], [0.64, 9.0], [0.70, 0.96], [0.74, 9.0],
+]
+const CROW_FLY := 6.0        # seconds a crow takes to fly in to the circle / away from it
+
+# Seconds into the level (the backdrop sits inside the level scene) and its length.
+func _level_clock() -> Vector2:
+	var lvl := get_parent()
+	var played = lvl.get("played") if lvl != null else null
+	var limit = lvl.get("time_limit") if lvl != null else null
+	if played == null or limit == null or float(limit) <= 0.0:
+		return Vector2(t, 240.0)
+	return Vector2(float(played), float(limit))
+
+# One crow, 7x3 art pixels, flapping. `near` only picks the shade.
+func _crow(p: Vector2, s: float, near: bool, phase: float):
+	var frame: Array = CROW_FRAMES[int(t * 5.0 + phase) % CROW_FRAMES.size()]
+	var col := Color("2b1f1a") if near else Color("45342c")
+	for row in frame.size():
+		var line: String = frame[row]
+		for c in line.length():
+			if line[c] == "x":
+				draw_rect(Rect2(roundf((p.x + (c - 3) * s) / s) * s, roundf((p.y + row * s) / s) * s,
+					s, s), col)
+
+# Crows over the desert: a circle that grows during the level (crows fly in, a few leave), plus
+# the odd crow or pair just passing through.
+func _crow_circle():
+	var clock := _level_clock()
+	var now := clock.x
+	var total := clock.y
+	var centre := Vector2(size.x * 0.5 + sin(t * 0.05) * 30.0, 84.0)
+	# ---- the circle ----
+	for i in CROW_PLAN.size():
+		var join: float = float(CROW_PLAN[i][0]) * total
+		var leave: float = float(CROW_PLAN[i][1]) * total
+		if now < join or now > leave + CROW_FLY:
+			continue
+		var a := t * 0.42 + float(i) * TAU / float(CROW_PLAN.size()) + sin(float(i) * 2.3) * 0.25
+		var rx := 170.0 + float((i * 37) % 50)
+		var ry := 22.0 + float((i * 17) % 10)
+		var near := sin(a)                                   # +1 front of the loop, -1 back
+		var ring := centre + Vector2(cos(a) * rx, near * ry - float((i * 13) % 14))
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var pos := ring
+		var flying := false
+		var k_in := clampf((now - join) / CROW_FLY, 0.0, 1.0)
+		if k_in < 1.0:
+			var e := k_in * k_in * (3.0 - 2.0 * k_in)
+			pos = Vector2(centre.x + side * 720.0, 24.0).lerp(ring, e)
+			flying = true
+		if now > leave:
+			var k_out := clampf((now - leave) / CROW_FLY, 0.0, 1.0)
+			var e2 := k_out * k_out * (3.0 - 2.0 * k_out)
+			pos = ring.lerp(Vector2(centre.x - side * 720.0, 8.0), e2)
+			flying = true
+		_crow(pos, 3.0 if (flying or near < -0.2) else 4.0, near > 0.0 or flying, float(i) * 1.7)
+	# ---- passers-by: every ~26 s one to three crows cross the sky ----
+	var cycle := 26.0
+	var n := int(floorf((now + 5.0) / cycle))
+	var local := fposmod(now + 5.0, cycle) - 4.0         # starts 4 s into each cycle
+	var duration := 16.0
+	if local >= 0.0 and local <= duration:
+		var dir := 1.0 if n % 2 == 0 else -1.0
+		var count := 1 + n % 3
+		var y0 := 34.0 + float((n * 29) % 50)
+		for k in count:
+			var x := centre.x + dir * (-650.0 + 1300.0 * local / duration) - dir * float(k) * 34.0
+			var y := y0 + float(k) * 9.0 + sin(t * 1.3 + float(k) * 2.0) * 3.0
+			_crow(Vector2(x, y), 3.0, true, float(k) * 2.3 + float(n))
+
+# ---------- wild west: a distant train, and riders ----------
+const TRAIN_Y := 152.0      # the rails (in the 190px band the backdrop is drawn in)
+const TRAIN_CARS := 4
+const TRAIN_SPEED := 100.0
+const TRAIN_PAUSE := 22.0   # quiet seconds between two trains
+const TRAIN_FIRST := 6.0    # the first one shows up this many seconds in
+const LONE_CYCLE := 53.0
+const LONE_FIRST := 30.0
+
+func _train_scene():
+	var centre := size.x * 0.5
+	var half := 900.0                       # trains and riders travel over this much of the world
+	# the track: two rails on sleepers across the whole backdrop
+	var x := 0.0
+	while x < size.x:
+		draw_rect(Rect2(x, TRAIN_Y, 3, 3), Color("a8703c"))
+		x += 9.0
+	draw_rect(Rect2(0, TRAIN_Y - 2, size.x, 1.5), Color("6b4326"))
+	draw_rect(Rect2(0, TRAIN_Y + 1, size.x, 1.0), Color("8a5a34"))
+	# ---- the train, left to right, with a posse galloping after it ----
+	var length := 56.0 + float(TRAIN_CARS) * 47.0
+	var travel := (half * 2.0 + length) / TRAIN_SPEED
+	var cycle := travel + TRAIN_PAUSE
+	if t >= TRAIN_FIRST:
+		var tc := fposmod(t - TRAIN_FIRST, cycle)
+		if tc <= travel:
+			var head := centre - half + tc * TRAIN_SPEED
+			_draw_train(head)
+			var u := tc / travel
+			for k in 3:   # they start well behind and close in on the last car
+				var gap := (170.0 + float(k) * 60.0) * (1.0 - 0.6 * u)
+				_rider(head - length - gap, 160.0 + float(k % 2) * 4.0, 1.0, float(k) * 1.3,
+					[Color("a83a2a"), Color("2f3b5a"), Color("4a3a2a")][k], 2.0)
+	# ---- now and then a lone cowboy rides through, alternating direction ----
+	if t >= LONE_FIRST:
+		var n := int(floorf((t - LONE_FIRST) / LONE_CYCLE))
+		var lc := fposmod(t - LONE_FIRST, LONE_CYCLE)
+		var dur := half * 2.0 / 135.0
+		if lc <= dur:
+			var dir := 1.0 if n % 2 == 0 else -1.0
+			var lx := centre - dir * half + dir * lc * 135.0
+			_rider(lx, 166.0, dir, 0.0, Color("c0a040"), 2.5)
+
+# The loco leads (right), cars follow. `head` = x of the front of the loco.
+func _draw_train(head: float):
+	var y := TRAIN_Y
+	var dark := Color("2e2622")
+	# steam from the stack, drifting back
+	for j in 6:
+		var age := fposmod(t * 0.9 + float(j) / 6.0, 1.0)
+		draw_circle(Vector2(head - 12.0 - age * 46.0, y - 32.0 - age * 22.0), 3.0 + age * 6.0,
+			Color(1, 1, 1, (1.0 - age) * 0.6))
+	# loco: boiler, cab, stack, cow-catcher
+	draw_rect(Rect2(head - 52, y - 20, 42, 13), dark)
+	draw_rect(Rect2(head - 10, y - 18, 10, 9), Color("3a2f28"))
+	draw_rect(Rect2(head - 58, y - 28, 17, 21), Color("5a3a28"))
+	draw_rect(Rect2(head - 60, y - 30, 21, 3), dark)
+	draw_rect(Rect2(head - 14, y - 29, 6, 10), dark)
+	draw_rect(Rect2(head - 17, y - 31, 12, 3), dark)
+	draw_colored_polygon(PackedVector2Array([Vector2(head, y - 8), Vector2(head + 7, y - 1),
+		Vector2(head, y - 1)]), Color("3a2f28"))
+	for wx in [-46.0, -33.0, -20.0]:
+		_wheel(Vector2(head + wx, y - 4.0), 4.5)
+	# cars
+	for c in TRAIN_CARS:
+		var r := head - 59.0 - float(c) * 47.0       # the car's right edge
+		var body := Color("8a4b2b") if c % 2 == 0 else Color("6e4a34")
+		draw_rect(Rect2(r - 44, y - 19, 44, 15), body)
+		draw_rect(Rect2(r - 45, y - 21, 46, 3), dark)
+		var px := r - 40.0
+		while px < r - 3.0:                              # plank lines
+			draw_rect(Rect2(px, y - 18, 1, 13), body.darkened(0.25))
+			px += 7.0
+		draw_rect(Rect2(r - 27, y - 17, 10, 12), body.darkened(0.35))    # sliding door
+		draw_rect(Rect2(r + 1, y - 9, 3, 2), dark)                       # coupling
+		_wheel(Vector2(r - 35.0, y - 3.0), 3.5)
+		_wheel(Vector2(r - 9.0, y - 3.0), 3.5)
+
+func _wheel(c: Vector2, r: float):
+	draw_circle(c, r, Color("1f1a17"))
+	var a := t * 7.0 + c.x * 0.3
+	draw_circle(c + Vector2(cos(a), sin(a)) * r * 0.55, 1.0, Color("a07a52"))
+
+# A horse and rider galloping; (x, y) = under the hooves, dir = +1 right / -1 left.
+func _rider(x: float, y: float, dir: float, phase: float, shirt: Color, s: float):
+	if x < -80.0 or x > size.x + 80.0:
+		return
+	var f := int(t * 9.0 + phase * 3.0) % 2
+	var bob := -float(f) * s * 0.5
+	var coat := Color("5a3a24")
+	var dark := Color("3a2416")
+	# dust kicked up behind
+	for j in 3:
+		draw_rect(Rect2(x - dir * (12.0 + float(j) * 8.0) * s * 0.5 - s, y - (2.0 + float(j)) * s * 0.7,
+			(3.0 - float(j)) * s * 0.7, (3.0 - float(j)) * s * 0.7),
+			Color(0.88, 0.72, 0.48, 0.5 - 0.13 * float(j)))
+	# helper: a rect in horse-space (art pixels, mirrored by dir)
+	var parts := [
+		[-6, -9, 10, 4, coat], [3, -12, 3, 4, coat], [5, -12, 4, 2, coat], [-8, -9, 2, 4, dark],  # body, neck, head, tail
+		[-2, -14, 3, 5, shirt], [-1, -17, 2, 2, Color("e0a878")], [-3, -18, 5, 1, dark], [-2, -19, 3, 1, dark],  # rider
+	]
+	var legs := [[-6, 2], [-4, 1], [2, 2], [4, 1]] if f == 0 else [[-6, 1], [-4, 2], [2, 1], [4, 2]]
+	for l in legs:
+		var lx: int = l[0]
+		var spread := 1 if lx > 0 else -1
+		var h := 4 if f == 0 else 3
+		parts.append([lx + (spread * l[1] if f == 0 else -spread * 1), -5, 1, h, dark])
+	for p in parts:
+		var ox := float(p[0])
+		var w := float(p[2])
+		var x0 := x + (ox if dir > 0.0 else -ox - w) * s
+		draw_rect(Rect2(roundf(x0 / s) * s, roundf((y + float(p[1]) * s) / s) * s + bob, w * s, float(p[3]) * s), p[4])
 
 func _front_desert():
 	_ridge(165, 10, 0.004, 0.5, Color("d99a4e"), 190.0)

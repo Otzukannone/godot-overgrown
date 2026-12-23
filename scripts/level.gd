@@ -49,6 +49,7 @@ var toast_label: Label
 var toast_time := 0.0
 var tint: ColorRect
 var theme_id := "green"
+var ambience_id := "green"   # which stage loop (Sfx.AMBIENCE): the theme's, unless the level says "ambience"
 var theme := {}
 var fx
 var flash_rect: ColorRect
@@ -90,6 +91,7 @@ func _ready():
 	watering = bool(data.get("watering", false))
 	theme_id = str(data.get("theme", "green"))
 	theme = Game.THEMES[theme_id]
+	ambience_id = str(data.get("ambience", theme_id))
 	$Player.set_character(theme_id)
 	_build_world()  # must run before the plots are added
 	# Plots sit on a flat square grid; FieldPlane squashes and slants it.
@@ -243,7 +245,7 @@ func _process(delta):
 	if now != last_weather:
 		last_weather = now
 		_refresh_stats()   # mud in a storm changes your speed
-		Sfx.play_ambience(theme_id, now)
+		Sfx.play_ambience(ambience_id, now)
 	if now == "storm":
 		bolt_timer -= delta
 		if bolt_timer <= 0.0:
@@ -489,7 +491,7 @@ func _setup_systems(data: Dictionary):
 	grocer_ui.closed.connect(_close_grocer)
 	$HUD.add_child(grocer_ui)
 	_refresh_stats()
-	Sfx.play_ambience(theme_id, weather())
+	Sfx.play_ambience(ambience_id, weather())
 
 func weather() -> String:
 	if base_weather == "storm" or base_weather == "snow":
@@ -513,6 +515,8 @@ func _build_backdrop():
 	for k in ["back", "front"]:
 		var v = VISTA_FX.new()
 		v.theme_id = theme_id
+		v.crows = bool(Game.LEVELS[Game.current_level].get("vista_crows", false))
+		v.train = bool(Game.LEVELS[Game.current_level].get("vista_train", false))
 		v.layer = k
 		v.z_index = -29 if k == "back" else -19
 		v.position = Vector2(0, -Game.PAN_EXTRA)

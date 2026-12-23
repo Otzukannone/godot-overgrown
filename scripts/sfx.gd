@@ -104,6 +104,8 @@ const AMBIENCE := {
 	"green": {"file": "ambient/ambience_normal_stage_loop.wav", "db": -8.0},
 	"island": {"file": "ambient/ambient_beach_birds_stage_loop.wav", "db": -8.0},
 	"desert": {"file": "ambient/drylands_wildwest_stage_loop.ogg", "db": -6.0},
+	# Dry Lands only (level key "ambience"): the plain desert loop from the first pack, no music
+	"drylands": {"file": "ambient/ambient_desert_stage_loop.wav", "db": -4.0},
 	"winter": {"file": "ambient/blizzard_stage_loop.ogg", "db": -10.0},
 	"battle": {"file": "ambient/battlefield_loop.ogg", "db": -8.0},
 }
@@ -212,7 +214,7 @@ func play_ambience(theme_id: String, weather_id: String = "") -> void:
 	# its war ambience, then transitions into the storm loop when the weather turns.
 	if theme_id == "island" and weather_id == "rain":
 		def = {"file": "ambient/flood_stage_loop.ogg", "db": -8.0}
-	elif WEATHER_AMBIENCE.has(weather_id):
+	elif WEATHER_AMBIENCE.has(weather_id) and not (theme_id == "drylands" and weather_id == "dry"):
 		def = WEATHER_AMBIENCE[weather_id]
 	var file := str(def["file"])
 	# Key by the actual file, not the weather label, so a weather update that keeps
