@@ -68,6 +68,29 @@ func _ready():
 	UI.place(info_sub, 140, 648, 1000, 60)
 	add_child(info_sub)
 
+	# a small circle above level 1 replays the prologue
+	var pro := Button.new()
+	UI.place(pro, 60, 262, 68, 68)
+	pro.pivot_offset = Vector2(34, 34)
+	var pcol := Color("a86a2a")
+	pro.add_theme_stylebox_override("normal", UI.round_box(pcol, Color.WHITE, 4, 34))
+	for k in ["hover", "pressed", "focus"]:
+		pro.add_theme_stylebox_override(k, UI.round_box(pcol.lightened(0.15), UI.CREAM, 6, 34, k != "focus"))
+	pro.set_meta("sfx", "ui_click")
+	pro.pressed.connect(_to_prologue)
+	UI.grab_on_hover(pro)
+	add_child(pro)
+	var pico = ICONS.new()
+	pico.kind = "prologue"
+	UI.place(pico, 0, 0, 68, 68)
+	pro.add_child(pico)
+	var plabel := UI.label("INTRO", 18, Color.WHITE, 5)
+	UI.place(plabel, 44, 332, 100, 24)
+	add_child(plabel)
+	buttons[0].focus_neighbor_top = buttons[0].get_path_to(pro)
+	pro.focus_neighbor_bottom = pro.get_path_to(buttons[0])
+	pro.focus_neighbor_left = NodePath(".")
+	pro.focus_neighbor_right = NodePath(".")
 	var menu_btn := UI.wood_button("MENU", 26)
 	UI.place(menu_btn, 30, 30, 170, 60)
 	menu_btn.pressed.connect(_to_menu)
@@ -283,6 +306,10 @@ func _close_panel():
 
 func _to_merchant():
 	get_tree().change_scene_to_file("res://scenes/merchant.tscn")
+
+func _to_prologue():
+	Game.after_prologue = "res://scenes/level_select.tscn"
+	get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)
 
 func _to_menu():
 	get_tree().change_scene_to_file(MENU_SCENE)

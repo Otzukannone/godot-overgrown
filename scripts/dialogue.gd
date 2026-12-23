@@ -27,6 +27,9 @@ var item_card: Panel
 var item_tex: TextureRect
 var item_name: Label
 var item_hint: Label
+var ring: Panel
+var tag: Panel
+var cancelled := false   # closed with Esc (the prologue then skips the rest)
 
 func _ready():
 	visible = false
@@ -58,7 +61,7 @@ func _ready():
 	UI.place(text_label, 120, 565, 880, 110)
 	holder.add_child(text_label)
 
-	var tag := Panel.new()
+	tag = Panel.new()
 	tag.add_theme_stylebox_override("panel", UI.box(BLUE, INK, 7, 40, true))
 	UI.place(tag, 80, 456, 330, 76)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -67,7 +70,7 @@ func _ready():
 	UI.place(name_label, 80, 456, 330, 76)
 	holder.add_child(name_label)
 
-	var ring := Panel.new()
+	ring = Panel.new()
 	ring.add_theme_stylebox_override("panel", UI.box(BLUE, INK, 9, 80, true))
 	UI.place(ring, 1050, 440, 160, 160)
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -136,7 +139,19 @@ func _pixel_figure(parent: Control, icon: Control, area: Rect2, px: int):
 	shown_rect.add_child(view)
 	parent.add_child(shown_rect)
 
+# Narration for the prologue/epilogue: just the text panel, no speaker, name tag or portrait.
+func play_narration(new_lines: Array):
+	_set_speaker_visible(false)
+	_begin(new_lines)
+
+func _set_speaker_visible(on: bool):
+	bust.get_parent().get_parent().visible = on   # bust -> SubViewport -> the TextureRect
+	ring.visible = on
+	tag.visible = on
+	name_label.visible = on
+
 func play(speaker: Dictionary, new_lines: Array, _theme_id := "", item := ""):
+	_set_speaker_visible(true)
 	lines = new_lines
 	index = 0
 	for who in [bust, portrait]:
@@ -153,6 +168,12 @@ func play(speaker: Dictionary, new_lines: Array, _theme_id := "", item := ""):
 		item_card.scale = Vector2(0.2, 0.2)
 		create_tween().tween_property(item_card, "scale", Vector2.ONE, 0.45) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_begin(new_lines)
+
+func _begin(new_lines: Array):
+	lines = new_lines
+	index = 0
+	cancelled = false
 	visible = true
 	holder.modulate.a = 0.0
 	holder.position.y = 40.0
@@ -209,6 +230,7 @@ func _unhandled_input(event):
 	if not visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
+		cancelled = true
 		_close()
 	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
 		_advance()

@@ -199,6 +199,16 @@ func _draw():
 			draw_colored_polygon(PackedVector2Array([
 				Vector2(c.x, c.y - 2), Vector2(c.x + 7, c.y - 8), Vector2(c.x + 1, c.y + 1)]),
 				Color("3f9b3a"))
+		"prologue":   # an open storybook
+			var k := minf(size.x, size.y) / 40.0
+			draw_set_transform(c, 0.0, Vector2(k, k))
+			draw_rect(Rect2(-17, -12, 34, 25), Color("5a2a0a"))
+			draw_rect(Rect2(-15, -14, 14, 24), Color("fff7c2"))
+			draw_rect(Rect2(1, -14, 14, 24), Color("f3e6c4"))
+			for ly in [-9, -4, 1, 6]:
+				draw_rect(Rect2(-12, ly, 9, 1.5), Color("8a6a40"))
+				draw_rect(Rect2(4, ly, 9, 1.5), Color("8a6a40"))
+			draw_rect(Rect2(-1, -14, 2, 24), Color("c0702c"))
 		"play":
 			var s := minf(size.x, size.y) / 40.0
 			draw_set_transform(c, 0.0, Vector2(s, s))

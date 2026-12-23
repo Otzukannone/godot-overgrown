@@ -264,6 +264,10 @@ func _slot_pressed(i: int):
 			show_toast("Slot in use - pick an empty slot")
 			return
 		Game.new_game(i)
+		Game.current_level = 0
+		Game.after_prologue = LEVEL_SELECT
+		get_tree().change_scene_to_file(Game.PROLOGUE_SCENE)   # a new game starts with the prologue
+		return
 	else:
 		if not has:
 			show_toast("That slot is empty")

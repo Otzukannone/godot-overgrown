@@ -243,6 +243,8 @@ var return_scene := ""       # set when the merchant is opened from the end menu
 var return_end := {}         # that end menu's result, so it can be shown again
 var end_kind_back := "win"
 var skip_intro_once := false   # set when a level is restarted with R
+const PROLOGUE_SCENE := "res://scenes/prologue.tscn"
+var after_prologue := "res://scenes/level_select.tscn"   # where the prologue goes when it ends
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0
 var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
