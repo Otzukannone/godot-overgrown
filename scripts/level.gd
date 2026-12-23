@@ -36,6 +36,8 @@ var world := Rect2()
 
 var base_weather := "clear"
 var rain_timer := 0.0
+var plot_cells := {}          # grid cells that hold a plot (mud/snow only slows you there)
+var ground_slow := 1.0       # weather slowdown on the plots
 var objective := {}          # suggested objective {crop: amount}, empty = none
 var obj_have := {}           # {crop: delivered so far}
 var played := 0.0            # seconds of match played, drives the weather plan
@@ -107,6 +109,7 @@ func _ready():
 			plot.body_color = theme.soil
 			plot.position = Vector2(col, row) * plot_spacing
 			$FieldPlane/Plots.add_child(plot)
+			plot_cells[Vector2i(col, row)] = true
 
 	_add_camera()
 
@@ -597,17 +600,26 @@ func grow_mul(wet := false) -> float:
 		m *= 1.25
 	return m
 
+func ground_mul_at(world_pos: Vector2) -> float:
+	if ground_slow >= 1.0:
+		return 1.0
+	var local: Vector2 = $FieldPlane/Plots.to_local(world_pos)
+	var cell := Vector2i(roundi(local.x / plot_spacing), roundi(local.y / plot_spacing))
+	return ground_slow if plot_cells.has(cell) else 1.0
+
 func _refresh_stats():
 	var m := 1.0 + 0.06 * int(Game.upgrades.get("boots", 0))
 	if ab.get("drink", false):
 		m *= 1.12
 	if lb.get("shoes", false):
 		m *= 1.15
+	ground_slow = 1.0
 	if weather() == "storm":
-		m *= 0.8   # mud
+		ground_slow = 0.8   # mud, on the plots only
 	elif weather() == "snow":
-		m *= 0.9   # snow drifts
+		ground_slow = 0.9   # snow drifts, on the plots only
 	$Player.speed_mul = m
+	$Player.ground_mul = Callable(self, "ground_mul_at")
 	$Player.water_cap = Game.BUCKET_BASE + int(Game.upgrades.get("bucket", 0))
 	$Player.water_left = mini($Player.water_left, $Player.water_cap)
 	$Player.max_bag = 4 + int(Game.upgrades.get("bag", 0)) + (2 if lb.get("bag", false) else 0)

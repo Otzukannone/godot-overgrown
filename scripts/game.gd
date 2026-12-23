@@ -31,6 +31,9 @@ const OPTION_DEFS := [
 #   "scatter": 0.35 + "seed": 7  -> that share of the cells is left empty, in groups
 #                                  (blocks of plots with open ground between them)
 #   "layout": ["##..##", ".####."] -> draw the field yourself: # = plot, . = empty
+# "ambience": "drylands" -> a different stage loop than the theme's (Sfx.AMBIENCE key)
+# "vista_crows": true -> a murder of crows circles in the background sky
+# "vista_train": true -> a distant train on a track, a posse chasing it, a lone rider now and then
 # Suggested objective (level 3 on, see roll_objective): a random "deliver N of these crops" goal,
 # rolled each time a level starts from the seeds the player has bought. Briefed in the intro.
 const LEVELS := [
@@ -40,25 +43,39 @@ const LEVELS := [
 	{"name": "Island", "theme": "island", "weather": "cloudy",
 		"weather_plan": [[0, "cloudy"], [50, "light_rain"], [120, "rain"]],
 		"time": 210.0, "target": 245, "grow": 15.0,
-		# small plots far apart: 2x2, 3x3, 1x3, 3x1, 2x2 and one more 3x1
+		# small groups of plots with a one-plot lane between them, all close to the bin
 		"layout": [
-			"##.........#...",
-			"##...###...#...",
-			".....###...#...",
-			".....###.......",
-			".............##",
-			"...###..###..##",
+			"##.###.###",
+			"##.###.###",
+			"..........",
+			"###.##.###",
+			"##......##",
 		],
 		"hostiles": {"kind": "gull", "first": 16.0, "every": 15.0, "flock": 3}},
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry", "watering": true,
+		"ambience": "drylands", "vista_crows": true,   # desert wind loop; crows circling in the sky
 		"weather_plan": [[0, "sunny"], [45, "dry"]],
-		"time": 240.0, "target": 390, "grow": 18.0, "cols": 10, "rows": 5,
-		"scatter": 0.35, "seed": 7},
+		"time": 240.0, "target": 390, "grow": 18.0,
+		"layout": [
+			"###.##.###",
+			"###.##.###",
+			"..........",
+			"##.###.##.",
+			"##.###.##.",
+		]},
 	# the same desert, but crows and a revolver, and a bigger field
 	{"name": "Wild West", "theme": "desert", "weather": "dry", "watering": true,
+		"vista_train": true,   # distant train + riders in the backdrop
 		"weather_plan": [[0, "sunny"], [40, "dry"]],
-		"time": 270.0, "target": 435, "grow": 18.5, "cols": 12, "rows": 5,
-		"scatter": 0.35, "seed": 9,
+		"time": 270.0, "target": 435, "grow": 18.5,
+		# thin at the top, heavy at the bottom (the bin is below the field)
+		"layout": [
+			"...##..##...",
+			".##..##..##.",
+			"###.###.####",
+			"###.###.####",
+			".##..##..##.",
+		],
 		"hostiles": {"kind": "crow", "weapon": "revolver", "first": 18.0, "every": 12.0,
 			"flock": 3}},
 	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
@@ -69,9 +86,7 @@ const LEVELS := [
 		"weather_plan": [[0, "cloudy"], [90, "storm"]],
 		"time": 355.0, "target": 665, "grow": 20.0,
 		"layout": [
-			# the top row is left empty on purpose: room for the new path / mechanic. The three
-			# solid areas (5x4, 5x4, 6x4) keep their place; the old bottom row is gone.
-			"..................",
+			"..................",   # blank top strip: room for a new mechanic
 			"#####.#####.######",
 			"#####.#####.######",
 			"#####.#####.######",
@@ -160,7 +175,7 @@ const DIALOGUE := {
 	5: {"name": "Sergeant", "shirt": Color("4d5a3a"), "bearded": false,
 		"intro": [
 			"The front line has passed, but the town still needs food.",
-			"Storms and mud will slow you down, and the sky will not stay quiet.",
+			"Storms turn the plots to mud and slow you down while you walk on them. The sky will not stay quiet.",
 			"Keep your head down and keep planting. This is the last stand of the harvest!",
 		],
 		"win": ["You kept the town fed under fire.", "Thank you. You are a hero of the harvest."],

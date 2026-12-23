@@ -44,6 +44,7 @@ const R_HOLSTER := 2
 var bag: Array[String] = []   # crop ids, e.g. ["tomato", "corn"]
 var max_bag := 4
 var speed_mul := 1.0
+var ground_mul: Callable   # level hook: weather slowdown at a world position (plots only)
 var seed_id := "tomato"
 var frozen := false           # true while a shop is open
 var bounds := Rect2()         # set by level.gd
@@ -134,7 +135,8 @@ func _physics_process(delta):
 	var dir := Vector2.ZERO
 	if rstate != R_RAISE and swing_t < 0.0:   # we stand still for the draw and the swing
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	velocity = Vector2(dir.x, dir.y * 0.6) * speed * speed_mul
+	var ground := float(ground_mul.call(global_position)) if ground_mul.is_valid() else 1.0
+	velocity = Vector2(dir.x, dir.y * 0.6) * speed * speed_mul * ground
 	move_and_slide()
 	# face the way we walk, and hop one art pixel with each step
 	if dir.length() > 0.1:
@@ -146,7 +148,7 @@ func _physics_process(delta):
 	if dir.length() > 0.1:
 		walk_time += delta * 10.0
 		art.position.y = base_y - (PIXEL_ART.PX_BIG if int(walk_time) % 2 == 0 else 0)
-		step_timer -= delta * speed_mul
+		step_timer -= delta * speed_mul * ground
 		if step_timer <= 0.0:
 			step_timer = STEP_EVERY
 			Sfx.play("footstep")
