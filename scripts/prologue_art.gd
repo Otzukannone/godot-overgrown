@@ -46,6 +46,15 @@ func _person(x: float, base: float, shirt: Color, pants: Color, hair: Color, ski
 	_r(x + 1, base - 1, 2, 1, Color("1a1410"))
 	_r(x + 3, base - 1, 2, 1, Color("1a1410"))
 
+# a straw hat that sits on the head of a _person at (x, top): wide brim over the forehead,
+# a crown with a band, no gap
+func _straw_hat(x: float, top: float) -> void:
+	var straw := Color("d8b868")
+	_r(x - 2, top, 10, 2, straw)
+	_r(x - 2, top + 1, 10, 1, Color("b8964c"))
+	_r(x, top - 4, 6, 4, straw)
+	_r(x, top - 1, 6, 1, Color("8a5a2a"))
+
 func _city() -> void:
 	# --- sky: dusk bands, dithered where they meet ---
 	var bands := [Color("141a2e"), Color("1f2540"), Color("33304f"), Color("4b3a58"),
@@ -319,8 +328,7 @@ func _farm() -> void:
 	_r(158, 93, 4, 3, Color("d1342f"))
 	# farmer (hat, overalls), scientist (white coat)
 	_person(116, 118, Color("e8d8a8"), Color("3a5a98"), Color("2a1a14"), Color("d8a880"), 36.0)
-	_r(110, 79, 18, 2, Color("d8b868"))           # straw hat brim
-	_r(114, 76, 10, 4, Color("d8b868"))
+	_straw_hat(116, 118 - 36)
 	_r(124, 96, 24, 2, Color("e8d8a8"))           # arm out to the seedling
 	_person(194, 118, Color("e8ece4"), Color("2a3340"), Color("c8c8c8"), Color("e0b898"), 36.0)
 	_r(172, 96, 22, 2, Color("e8ece4"))
@@ -336,184 +344,272 @@ func _farm() -> void:
 
 # The epilogue stills use the same 320x180 pixel grid as the prologue.
 # A warm, readable palette and broad silhouettes keep them consistent with the game.
+
+# ---------- epilogue ----------
+
+# horizontal dusk/dawn bands with a dithered seam, from the top down to `hz`
+func _sky(cols: Array, hz: int) -> void:
+	var bh := float(hz) / cols.size()
+	for i in cols.size():
+		_r(0, i * bh, W, bh + 1, cols[i])
+		if i > 0:
+			for x in range(0, W, 2):
+				_r(x + (i % 2), i * bh - 1, 1, 1, cols[i - 1])
+
+func _vignette(strength := 0.06) -> void:
+	for i in 6:
+		var a := strength * (6 - i)
+		_r(i * 3, 0, 3, H, Color(0, 0, 0, a))
+		_r(W - (i + 1) * 3, 0, 3, H, Color(0, 0, 0, a))
+
+func _hills(hz: int, col: Color, amp := 8.0, ph := 0.0) -> void:
+	for x in range(0, W, 2):
+		var hh := amp + amp * 0.5 * sin(x * 0.03 + ph) + amp * 0.35 * sin(x * 0.09 + ph * 2.0)
+		_r(x, hz - hh, 2, hh + 1, col)
+
+func _tree(x: float, base: float, r := 6.0) -> void:
+	_r(x, base - r - 2, 2, r + 3, Color("5a4030"))
+	draw_circle(Vector2(x + 1, base - r - 3), r, Color("4f7a38"))
+	draw_circle(Vector2(x - 1, base - r - 1), r * 0.6, Color("6a9a48"))
+
+# 1. the lab again, in daylight: every report from the six stages on one table
 func _epilogue_review() -> void:
-	_r(0, 0, W, H, Color("202b31"))
-	_r(0, 0, W, 96, Color("293941"))
-	for x in range(0, W, 20):
-		_r(x, 0, 1, 96, Color("344951"))
-	for y in range(10, 96, 18):
-		_r(0, y, W, 1, Color("344951"))
-	# research board and monitor glow
-	_r(196, 13, 112, 68, Color("101e27"))
-	_r(200, 17, 104, 60, Color("28514b"))
-	_r(204, 21, 96, 52, Color("193c3a"))
-	for i in 7:
-		_r(210 + i * 12, 28, 6, 2, Color("71cda0"))
-		_r(210 + i * 12, 36 + (i % 3) * 5, 8, 2, Color("8bc9a5"))
-	for y in range(30, 65, 7):
-		_r(210, y, 28, 1, Color("4f9f82"))
-	# a simple field chart on the board
-	for i in 18:
-		var yy := 64.0 - pow(float(i) / 18.0, 1.8) * 29.0
-		_r(250 + i * 2, yy, 2, 2, Color("d6c96d"))
-	_r(246, 65, 42, 1, Color("9ac9a4"))
-	# table and map
-	_r(30, 104, 260, 9, Color("6b523b"))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(22, 112), Vector2(298, 112), Vector2(276, 174), Vector2(44, 174)]), Color("3c4d50"))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(57, 119), Vector2(263, 119), Vector2(248, 158), Vector2(72, 158)]), Color("64806a"))
-	for x in range(76, 250, 22):
-		_r(x, 127, 10, 2, Color("d4bd75"))
-		_r(x + 4, 139, 12, 2, Color("a9c47b"))
-	# seedlings and folders on the table
-	for sx in [104, 160, 216]:
-		_r(sx, 145, 8, 5, Color("8b5733"))
-		_r(sx + 3, 137, 2, 9, Color("4fa85d"))
-		_r(sx - 2, 135, 5, 3, Color("7fc75d"))
-		_r(sx + 5, 132, 5, 3, Color("7fc75d"))
-	# research team around the table
-	_person(23, 145, Color("e5e8df"), Color("39434e"), Color("6d6d72"), Color("d9aa8d"), 43.0)
-	_person(78, 140, Color("dfe8df"), Color("35434c"), Color("4b3b32"), Color("c98e70"), 39.0)
-	_person(248, 145, Color("e5e8df"), Color("39434e"), Color("777b80"), Color("d8b18e"), 43.0)
-	_person(287, 140, Color("e5e8df"), Color("35434c"), Color("302b29"), Color("986d5b"), 39.0)
-	# hands reaching toward the shared map
-	_r(64, 125, 22, 3, Color("d9aa8d"))
-	_r(228, 126, 22, 3, Color("d8b18e"))
-	_r(0, 174, W, 6, Color("111d22"))
+	_r(0, 0, W, GROUND, Color("23383a"))
+	for x in range(0, W, 40):
+		_r(x, 0, 1, GROUND, Color("2e4648"))
+	for y in range(14, GROUND, 26):
+		_r(0, y, W, 1, Color("2e4648"))
+	_r(0, 0, W, 10, Color("141e20"))
+	for lx in [60, 160, 260]:
+		_r(lx - 14, 10, 28, 2, Color("e8f4ec"))
+		draw_colored_polygon(PackedVector2Array([Vector2(lx - 14, 12), Vector2(lx + 14, 12),
+			Vector2(lx + 32, 62), Vector2(lx - 32, 62)]), Color(0.9, 1.0, 0.9, 0.06))
+	# the window now looks out on green fields in morning light
+	_r(8, 22, 100, 72, Color("8ec4d8"))
+	_r(8, 22, 100, 20, Color("a8d4e0"))
+	_r(8, 60, 100, 34, Color("6a9a48"))
+	for yy in [66, 74, 82, 90]:
+		_r(8, yy, 100, 2, Color("4f7a38"))
+	draw_circle(Vector2(84, 40), 8, Color("fff0b8"))
+	_r(8, 22, 100, 2, Color("46585a"))
+	_r(8, 92, 100, 3, Color("46585a"))
+	_r(8, 22, 2, 72, Color("46585a"))
+	_r(106, 22, 2, 72, Color("46585a"))
+	_r(57, 22, 2, 72, Color("46585a"))
+	# wall screen: the harvest curve, with six level dots along the bottom
+	_r(150, 24, 130, 62, Color("141e20"))
+	_r(152, 26, 126, 58, Color("1c3a34"))
+	for g in range(0, 5):
+		_r(156, 32 + g * 10, 118, 1, Color("2a5a4c"))
+	for i in 70:
+		var cy := 76.0 - pow(i / 70.0, 1.8) * 40.0
+		_r(158 + i * 1.6, cy, 2, 2, Color("e8d060"))
+	var dots := [Color("5aa83a"), Color("4a9ac0"), Color("d8a840"), Color("c08850"), Color("a8d0e0"), Color("c05a4a")]
+	for i in 6:
+		draw_circle(Vector2(170 + i * 20, 80), 3, dots[i])
+	# table covered in reports
+	_r(60, 98, 200, 5, Color("8a6a40"))
+	_r(60, 98, 200, 1, Color("b08a58"))
+	_r(66, 103, 6, 15, Color("39474d"))
+	_r(248, 103, 6, 15, Color("39474d"))
+	for k in [[78, 92], [96, 94], [118, 91], [150, 94], [182, 92], [206, 94], [226, 91]]:
+		_r(k[0], k[1], 14, 6, Color("f0ece4"))
+		_r(k[0] + 2, k[1] + 2, 10, 1, Color("8a9aa2"))
+	_r(132, 86, 3, 12, Color("a8d8c0"))   # a flask
+	_r(130, 84, 7, 3, Color("a8d8c0"))
+	# floor
+	_r(0, GROUND, W, H - GROUND, Color("1f2c31"))
+	_r(0, GROUND, W, 2, Color("34464c"))
+	for x in range(0, W, 28):
+		_r(x, GROUND + 2, 1, H - GROUND, Color("17222a"))
+	# three of the team, leaning over the reports
+	_person(96, GROUND, Color("e8ece4"), Color("2a3340"), Color("2a1a14"), Color("d8a880"), 34.0)
+	_r(102, GROUND - 22, 14, 2, Color("e8ece4"))
+	_person(160, GROUND, Color("e8ece4"), Color("2a3340"), Color("c8c8c8"), Color("e0b898"), 34.0)
+	_r(166, GROUND - 22, 10, 2, Color("e8ece4"))
+	_person(224, GROUND, Color("e8ece4"), Color("2a3340"), Color("5a3a20"), Color("a8744c"), 34.0)
+	_r(218, GROUND - 22, 8, 2, Color("e8ece4"))
+	_r(212, GROUND - 25, 5, 7, Color("a8d8f0"))   # a tablet
+	_vignette()
 
+# 2. dawn at Old Elm: the farmer passes the first seedlings to the people who came to help
 func _epilogue_handover() -> void:
-	# sunny farm edge, with the scientist returning the project to the farmer
-	var sky := [Color("83b5c4"), Color("a9c7b8"), Color("e7c38d"), Color("f1d29b")]
-	for i in sky.size():
-		_r(0, i * 19, W, 20, sky[i])
-	draw_circle(Vector2(254, 54), 26, Color("f7d78d"))
-	draw_circle(Vector2(254, 54), 18, Color("ffeab1"))
-	for x in range(0, W, 2):
-		var ridge := 84.0 + 7.0 * sin(x * 0.025) + 4.0 * sin(x * 0.061 + 1.2)
-		_r(x, ridge, 2, 26, Color("718c65"))
-	_r(0, 107, W, 73, Color("6d5739"))
-	# field rows and the dirt path
-	for i in range(-10, 11):
-		var top_x := 160.0 + i * 12.0
-		var bottom_x := 160.0 + i * 34.0
-		draw_line(Vector2(top_x, 111), Vector2(bottom_x, 180), Color("9a7547"), 3.0)
-		draw_line(Vector2(top_x + 3, 111), Vector2(bottom_x + 7, 180), Color("4c6d37"), 2.0)
-	_r(142, 107, 36, 73, Color("b48a57"))
-	_r(150, 107, 20, 73, Color("c49b64"))
-	# crate of seedlings between the two people
-	_r(144, 103, 31, 14, Color("744a2d"))
-	_r(144, 103, 31, 3, Color("c18b4b"))
-	_r(148, 107, 23, 7, Color("3b2b20"))
-	for sx in [153, 162, 169]:
-		_r(sx, 96, 2, 10, Color("3d8d40"))
-		_r(sx - 4, 96, 5, 3, Color("72b64f"))
-		_r(sx + 2, 92, 5, 3, Color("72b64f"))
-	# farmer and scientist face each other
-	_person(89, 165, Color("d7c49a"), Color("405a4b"), Color("44362b"), Color("c99573"), 48.0)
-	_r(82, 112, 24, 3, Color("c39a55"))
-	_r(87, 108, 14, 5, Color("c39a55"))
-	_r(107, 130, 35, 3, Color("d7c49a"))
-	_person(209, 165, Color("e9ece4"), Color("3c4445"), Color("b9b4a5"), Color("ddb394"), 50.0)
-	_r(201, 114, 24, 3, Color("e9ece4"))
-	_r(190, 119, 18, 2, Color("e9ece4"))
-	# small community figures in the distance
-	for x in [30, 52, 267, 290]:
-		_person(float(x), 126, Color("8eaa78"), Color("4c6549"), Color("493b2c"), Color("c99573"), 18.0)
-
-func _epilogue_harvest() -> void:
-	# a shared harvest: several productive fields meeting at the old road
-	var bands := [Color("8dc0c2"), Color("b4d0ac"), Color("f1d19b"), Color("e5bd7c")]
-	for i in bands.size():
-		_r(0, i * 22, W, 23, bands[i])
-	draw_circle(Vector2(70, 57), 18, Color("fff0bb"))
-	# layered hills
-	for x in range(0, W, 2):
-		var far_y := 85.0 + 8.0 * sin(x * 0.021) + 5.0 * sin(x * 0.053)
-		var near_y := 105.0 + 8.0 * sin(x * 0.018 + 1.0)
-		_r(x, far_y, 2, 30, Color("76936a"))
-		_r(x, near_y, 2, 24, Color("5b7d45"))
-	_r(0, 116, W, 64, Color("735238"))
-	# broad, differently planted rows
+	var hz := 76
+	_sky([Color("7aa8c0"), Color("9cc0c8"), Color("c8d4b8"), Color("f0d8a0"), Color("f6c888")], hz)
+	draw_circle(Vector2(60, hz), 18, Color("fbe6a0"))
+	draw_circle(Vector2(60, hz), 11, Color("fff4c8"))
+	_hills(hz, Color("7a9a68"), 9.0, 1.0)
+	_hills(hz + 3, Color("5a7a48"), 6.0, 3.0)
+	for t in [20, 34, 284, 300]:
+		_tree(t, hz + 4)
+	# fence along the field's far edge
+	for fx in range(0, W, 12):
+		_r(fx, hz + 2, 2, 8, Color("7a5a38"))
+	_r(0, hz + 4, W, 2, Color("8a6a40"))
+	# tilled field, rows running to the horizon
+	_r(0, hz + 10, W, H, Color("6a4a30"))
 	for i in range(-12, 13):
-		var horizon_x := 160.0 + i * 8.0
-		var field_x := 160.0 + i * 31.0
-		draw_line(Vector2(horizon_x, 112), Vector2(field_x, 180), Color("b18a4c"), 3.0)
-		for y in [132, 148, 164]:
-			var row_x := lerpf(horizon_x, field_x, float(y - 112) / 68.0)
-			_r(row_x - 2, y, 4, 4, Color("4f8e3f"))
-			_r(row_x - 1, y - 3, 2, 3, Color("83bb4f"))
-	# basket of harvest at the front
-	_r(253, 149, 35, 23, Color("8c542d"))
-	_r(251, 146, 39, 5, Color("c28b4a"))
-	for i in 4:
-		_r(255 + i * 7, 141 - (i % 2) * 3, 6, 7, Color("d95035") if i % 2 == 0 else Color("efc54b"))
-	# a worker tending one of the near rows
-	_person(113, 176, Color("c4a36a"), Color("354c3b"), Color("47372c"), Color("c99573"), 43.0)
-	_r(106, 133, 26, 3, Color("c39a55"))
-	_r(111, 129, 16, 5, Color("c39a55"))
-	_r(130, 150, 23, 3, Color("c4a36a"))
-	# birds above the fields
-	for b in [[176, 30], [195, 23], [213, 31], [235, 19]]:
-		_r(b[0], b[1], 4, 1, Color("455b50"))
-		_r(b[0] + 4, b[1] - 2, 4, 1, Color("455b50"))
+		draw_line(Vector2(160 + i * 3.0, hz + 10), Vector2(160 + i * 30.0, H), Color("4a3220"), 2.0)
+		draw_line(Vector2(161.5 + i * 3.0, hz + 10), Vector2(174 + i * 30.0, H), Color("8a6440"), 1.0)
+	# the lab van, back doors open, trays of seedlings inside
+	_r(222, 66, 62, 42, Color("e8ece4"))
+	_r(222, 66, 62, 2, Color.WHITE)
+	_r(228, 72, 50, 34, Color("2a3038"))
+	for ty in [78, 90]:
+		_r(230, ty, 46, 3, Color("8a6a40"))
+		for k in 7:
+			_r(232 + k * 6, ty - 5, 2, 5, Color("4fb83a"))
+			_r(231 + k * 6, ty - 4, 4, 1, Color("6fd04a"))
+	_r(222, 100, 62, 3, Color("4fb83a"))
+	draw_circle(Vector2(236, 110), 6, Color("1a1a20"))
+	draw_circle(Vector2(236, 110), 3, Color("8a8a94"))
+	# the farmer holds out a seedling; a kid, a mother, two soldiers wait in a line
+	_person(150, 118, Color("e8d8a8"), Color("3a5a98"), Color("2a1a14"), Color("d8a880"), 36.0)
+	_straw_hat(150, 118 - 36)
+	_r(142, 98, 10, 2, Color("e8d8a8"))
+	_r(140, 94, 3, 4, Color("6fd04a"))
+	_r(139, 93, 5, 1, Color("4fb83a"))
+	_person(122, 118, Color("c46a5a"), Color("2a2430"), Color("5a3a20"), Color("e0b898"), 20.0)
+	_r(132, 100, 8, 1, Color("c46a5a"))
+	_person(96, 118, Color("7a4a5a"), Color("2a2430"), Color("3a2418"), Color("d8a880"), 32.0)
+	_r(100, 103, 5, 5, Color("8a6a40"))           # a basket
+	_person(72, 118, Color("5a6a4a"), Color("3a3424"), Color("1a1410"), Color("a8744c"), 34.0)
+	_r(80, 90, 2, 28, Color("7a5a38"))            # a hoe over the shoulder
+	_r(78, 89, 7, 2, Color("8a8a94"))
+	_person(196, 118, Color("e8ece4"), Color("2a3340"), Color("c8c8c8"), Color("e0b898"), 34.0)
+	_r(176, 98, 20, 2, Color("e8ece4"))
+	_r(172, 96, 5, 5, Color("a8d8f0"))
+	# birds over the hills
+	for b in [[110, 24], [124, 30], [190, 18]]:
+		_r(b[0], b[1], 3, 1, Color("4a5a6a"))
+		_r(b[0] + 3, b[1] - 1, 3, 1, Color("4a5a6a"))
+	_vignette(0.05)
 
+# 3. the market: one plot became a field, one field became a market full of food
+func _epilogue_harvest() -> void:
+	_sky([Color("7ab4d8"), Color("94c4e0"), Color("b0d4e8"), Color("d0e4ec")], 70)
+	for c in [[40, 14, 40], [210, 24, 50]]:
+		_r(c[0], c[1], c[2], 4, Color("f4f8f8"))
+		_r(c[0] + 6, c[1] - 3, c[2] - 14, 3, Color("f4f8f8"))
+	# town roofs behind the stalls
+	for b in [[0, 30, 44, 40], [40, 38, 36, 32], [74, 28, 50, 42], [200, 34, 40, 36], [238, 26, 48, 44], [284, 36, 40, 34]]:
+		_r(b[0], b[1], b[2], b[3], Color("b8a088") if (b[0] / 40) % 2 == 0 else Color("a8887a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(b[0] - 3, b[1]), Vector2(b[0] + b[2] / 2.0, b[1] - 12),
+			Vector2(b[0] + b[2] + 3, b[1])]), Color("8a4a3a"))
+		for wx in range(b[0] + 6, b[0] + b[2] - 8, 12):
+			_r(wx, b[1] + 8, 5, 7, Color("5a6a7a"))
+	_r(0, 70, W, 48, Color("c8b898"))              # cobbles
+	for y in range(74, GROUND, 6):
+		for x in range(((y / 6) % 2) * 5, W, 10):
+			_r(x, y, 9, 1, Color("a8987a"))
+	# stalls with striped awnings, each overflowing with a different crop
+	var stalls := [[16, Color("c04a3a"), Color("d1342f"), 0], [108, Color("3a8a4a"), Color("e8c040"), 1], [200, Color("c08a30"), Color("6fb83a"), 2]]
+	for st in stalls:
+		var x: int = st[0]
+		_r(x + 2, 60, 2, 50, Color("6a4a2a"))
+		_r(x + 84, 60, 2, 50, Color("6a4a2a"))
+		for k in 11:
+			_r(x + k * 8, 54, 8, 10, st[1] if k % 2 == 0 else Color("f4ecd8"))
+		_r(x, 64, 88, 2, Color("00000030"))
+		_r(x + 2, 92, 84, 18, Color("8a6a40"))
+		_r(x + 2, 92, 84, 2, Color("b08a58"))
+		for c in 6:
+			var cx := x + 6 + c * 13
+			_r(cx - 1, 84, 12, 8, Color("6a4a2a"))
+			match st[3]:
+				0:
+					for q in 3:
+						draw_circle(Vector2(cx + 2 + q * 4, 83), 3, Color("d1342f"))
+				1:
+					_r(cx + 1, 76, 3, 9, Color("e8c040"))
+					_r(cx + 5, 78, 3, 7, Color("e8c040"))
+					_r(cx, 80, 2, 4, Color("4fb83a"))
+				2:
+					draw_circle(Vector2(cx + 5, 82), 4, Color("6fb83a"))
+					_r(cx + 2, 80, 1, 5, Color("3f8a2a"))
+					_r(cx + 6, 80, 1, 5, Color("3f8a2a"))
+	# shoppers, and the stallholders behind their counters
+	var shoppers := [[70, Color("5a6c6a"), Color("2a2c3a"), Color("2a1a14"), Color("d8a880")],
+		[96, Color("8a5a4a"), Color("3a2a2a"), Color("1a1410"), Color("a8744c")],
+		[176, Color("4a6a8a"), Color("2a2a34"), Color("6a6a70"), Color("e0b898")],
+		[290, Color("7a4a5a"), Color("2a2430"), Color("3a2418"), Color("d8a880")]]
+	for sh in shoppers:
+		_person(sh[0], GROUND + 2, sh[1], sh[2], sh[3], sh[4], 30.0)
+	_person(160, GROUND + 4, Color("c46a5a"), Color("2a2430"), Color("5a3a20"), Color("e0b898"), 18.0)
+	_r(166, GROUND - 6, 4, 4, Color("d1342f"))     # a kid with a tomato
+	_person(44, 100, Color("e8d8a8"), Color("3a5a98"), Color("2a1a14"), Color("d8a880"), 30.0)
+	_person(236, 100, Color("e8ece4"), Color("2a3340"), Color("c8c8c8"), Color("e0b898"), 30.0)
+	_r(0, GROUND, W, H - GROUND, Color("b8a888"))
+	_r(0, GROUND, W, 1, Color("8a7a5a"))
+	_vignette(0.04)
+
+# 4. sunrise over the valley, over the farmer's shoulder: a dark figure with a hoe,
+# terraced fields, gold wheat and a vegetable patch in front
 func _epilogue_sunrise() -> void:
-	# Closing image: the farmer's silhouette watches a healthy valley wake up.
-	var sky_bands := [Color("587c91"), Color("879a91"), Color("c69b70"), Color("e9b875"), Color("f7d28e")]
-	for i in sky_bands.size():
-		_r(0, i * 17, W, 18, sky_bands[i])
-	# distant clouds and low sun
-	for cloud in [[20, 26, 42], [188, 21, 35], [252, 39, 44]]:
-		_r(cloud[0], cloud[1], cloud[2], 3, Color("e8c99b"))
-		_r(cloud[0] + 7, cloud[1] - 3, cloud[2] - 13, 3, Color("f3d7a5"))
-	draw_circle(Vector2(232, 82), 28, Color("f6ce83"))
-	draw_circle(Vector2(232, 82), 20, Color("ffe3a1"))
-	# layered, green hills
-	for x in range(0, W, 2):
-		var far_y := 100.0 + 9.0 * sin(x * 0.023 + 0.4) + 4.0 * sin(x * 0.071)
-		var mid_y := 116.0 + 8.0 * sin(x * 0.018 + 1.8)
-		_r(x, far_y, 2, 44, Color("718b60"))
-		_r(x, mid_y, 2, 30, Color("547a43"))
-	_r(0, 132, W, 48, Color("344b31"))
-	# long, sunlit crop rows converging toward the valley
-	for i in range(-13, 14):
-		var far_x := 160.0 + i * 7.0
-		var near_x := 160.0 + i * 29.0
-		draw_line(Vector2(far_x, 116), Vector2(near_x, 180), Color("a78a4d"), 3.0)
-		draw_line(Vector2(far_x + 2, 116), Vector2(near_x + 7, 180), Color("6f923e"), 2.0)
-	# distant farmhouse and orchard
-	_r(254, 103, 29, 19, Color("8b5b3d"))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(249, 104), Vector2(268, 91), Vector2(288, 104)]), Color("493a31"))
-	for tx in [22, 48, 286, 306]:
-		_r(tx, 111, 3, 22, Color("473b2b"))
-		draw_circle(Vector2(tx + 1, 107), 9, Color("365b38"))
-	# dark foreground bank and farmer silhouette, with a shovel resting over one shoulder
-	_r(0, 165, W, 15, Color("1e2926"))
-	# shovel resting across the farmer's shoulder, like the prologue's closing reference
-	draw_line(Vector2(20, 64), Vector2(108, 99), Color("352a22"), 5.0, false)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(11, 55), Vector2(31, 51), Vector2(39, 62),
-		Vector2(31, 72), Vector2(17, 68)]), Color("69716a"))
-	_r(19, 58, 17, 3, Color("92988d"))
-	# farmer's body and legs
-	_r(49, 103, 40, 58, Color("202825"))
-	_r(42, 112, 12, 38, Color("202825"))
-	_r(84, 111, 12, 38, Color("202825"))
-	_r(51, 154, 13, 26, Color("1a211f"))
-	_r(72, 154, 13, 26, Color("1a211f"))
-	_r(47, 176, 20, 4, Color("171d1b"))
-	_r(70, 176, 21, 4, Color("171d1b"))
-	# head, neck and broad farmer's hat
-	_r(57, 78, 24, 27, Color("202825"))
-	_r(62, 72, 15, 10, Color("202825"))
-	_r(48, 70, 41, 5, Color("292c27"))
-	_r(57, 61, 25, 11, Color("292c27"))
-	# arm resting over the handle
-	_r(43, 100, 13, 11, Color("202825"))
-	_r(52, 95, 30, 6, Color("202825"))
-	_r(78, 96, 8, 9, Color("202825"))
-	# warm rim light on the silhouette
-	_r(89, 108, 2, 35, Color("785b3c"))
-	_r(82, 74, 2, 26, Color("8f6943"))
+	var hz := 76
+	_sky([Color("5a7aa8"), Color("88a0b8"), Color("c8b0a8"), Color("f0c890"), Color("f8dca0"), Color("fce8b0")], hz)
+	for r in [[44, "f6d490", 0.35], [32, "fae0a0", 0.5], [20, "fff0c0", 0.8]]:
+		draw_circle(Vector2(150, hz - 8), r[0], Color(1, 0.9, 0.6, r[2] * 0.6) if r[0] > 30 else Color(r[1]))
+	# puffy clouds lit from below
+	for c in [[20, 18, 50], [214, 12, 60], [260, 40, 44]]:
+		_r(c[0], c[1], c[2], 6, Color("fce0b8"))
+		_r(c[0] + 6, c[1] - 4, c[2] - 16, 4, Color("fff0d0"))
+		_r(c[0] + 2, c[1] + 6, c[2] - 6, 2, Color("e8a888"))
+	# mountains, far and near
+	_hills(hz, Color("7a96a0"), 14.0, 0.2)
+	_hills(hz + 4, Color("5f8a68"), 10.0, 2.4)
+	# terraced fields stepping down the valley, alternating green and gold
+	var tcols := [Color("7ab048"), Color("d8b848"), Color("5f9a3a"), Color("c8a83a"), Color("6aa840")]
+	for i in 5:
+		var ty := hz + 4 + i * 7
+		_r(0, ty, W, 8, tcols[i])
+		_r(0, ty, W, 1, tcols[i].lightened(0.2))
+		for x in range(i * 3, W, 6):
+			_r(x, ty + 3, 1, 3, tcols[i].darkened(0.2))
+	# a farmhouse and a tree in the middle distance
+	_r(236, hz + 1, 14, 9, Color("c8a888"))
+	draw_colored_polygon(PackedVector2Array([Vector2(234, hz + 1), Vector2(243, hz - 6), Vector2(252, hz + 1)]), Color("8a4a3a"))
+	_r(242, hz + 4, 3, 6, Color("5a3a2a"))
+	_tree(262, hz + 10, 7.0)
+	_tree(222, hz + 11, 5.0)
+	# birds
+	for b in [[170, 34], [182, 28], [196, 36]]:
+		_r(b[0], b[1], 3, 1, Color("3a3a4a"))
+		_r(b[0] + 3, b[1] - 1, 3, 1, Color("3a3a4a"))
+	# foreground meadow on the right: gold wheat, then cabbages and carrots
+	_r(0, 112, W, 70, Color("4f7a38"))
+	for x in range(190, W, 3):
+		var wh := 14 + (x * 7) % 6
+		_r(x, 108 - wh + 10, 1, wh, Color("e0b848"))
+		_r(x - 1, 108 - wh + 9, 3, 2, Color("f0cc60"))
+	_r(190, 112, 130, 12, Color("c8a038"))
+	_r(120, 112, 90, 30, Color("3f6a2a"))
+	for k in [[134, 114, 9], [156, 118, 10], [180, 113, 9]]:      # cabbages
+		draw_circle(Vector2(k[0], k[1]), k[2], Color("5fa848"))
+		draw_circle(Vector2(k[0] - 1, k[1] - 1), k[2] - 3, Color("8ad060"))
+		draw_arc(Vector2(k[0], k[1]), k[2] - 1, 0.3, 2.8, 10, Color("3f7a30"), 1.0)
+	for cx in [200, 214, 228]:                                   # carrot tops
+		_r(cx, 106, 1, 6, Color("5fa848"))
+		_r(cx - 2, 104, 1, 5, Color("5fa848"))
+		_r(cx + 2, 104, 1, 5, Color("5fa848"))
+		_r(cx - 1, 112, 3, 4, Color("e8802a"))
+	# the farmer: a dark figure against the light, cap, hoe over the shoulder
+	var sil := Color("1c2420")
+	var rim := Color("5a6a48")
+	draw_colored_polygon(PackedVector2Array([Vector2(8, 126), Vector2(14, 96), Vector2(32, 84),
+		Vector2(66, 84), Vector2(84, 98), Vector2(92, 126)]), sil)
+	draw_line(Vector2(66, 84), Vector2(84, 98), rim, 1.0)
+	draw_line(Vector2(84, 98), Vector2(92, 126), rim, 1.0)
+	_r(42, 76, 14, 10, sil)                                      # neck
+	draw_circle(Vector2(50, 66), 11, sil)                        # head
+	_r(38, 54, 26, 8, sil)                                       # cap crown
+	_r(58, 60, 14, 3, sil)                                       # cap brim, toward the view
+	draw_arc(Vector2(50, 66), 11, -1.1, 0.5, 8, rim, 1.0)
+	# the hoe: handle from the hand in front of the chest up over the shoulder, blade behind
+	draw_line(Vector2(88, 108), Vector2(20, 46), Color("6a4a2a"), 3.0)
+	draw_line(Vector2(88, 108), Vector2(60, 82), Color("3a2a1a"), 3.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(8, 40), Vector2(20, 36), Vector2(24, 52), Vector2(14, 54)]), Color("8a8a94"))
+	draw_colored_polygon(PackedVector2Array([Vector2(8, 40), Vector2(20, 36), Vector2(21, 40), Vector2(10, 43)]), Color("b8b8c4"))
+	draw_circle(Vector2(88, 108), 5, sil)                        # the hand
+	draw_colored_polygon(PackedVector2Array([Vector2(70, 92), Vector2(90, 104), Vector2(86, 114), Vector2(64, 104)]), sil)
+	_vignette(0.04)
