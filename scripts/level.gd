@@ -21,6 +21,8 @@ const TERRAIN_FX := preload("res://scripts/terrain_fx.gd")
 const GULL := preload("res://scripts/hostile.gd")
 const GUN_HUD := preload("res://scripts/gun_hud.gd")
 const BIRD_WARNING := preload("res://scripts/bird_warning.gd")
+const STALL := preload("res://scripts/stall.gd")
+const STALL_DROP := 65.0      # the stalls stand a bit lower so they do not hide the crops
 const MORTARS := preload("res://scripts/mortars.gd")
 
 @export var time_limit := 60.0
@@ -141,7 +143,7 @@ func _build_world():
 	var spawn_y := FIELD_TOP + field.size.y + 70.0
 
 	world.size.x = maxf(screen.x, field.size.x + SIDE_MARGIN * 2.0)
-	world.size.y = maxf(screen.y, spawn_y + 80.0)
+	world.size.y = maxf(screen.y, spawn_y + 135.0)
 
 	# move the field: centred sideways, starting at FIELD_TOP
 	var target := Vector2((world.size.x - field.size.x) / 2.0, FIELD_TOP)
@@ -166,12 +168,11 @@ func _build_world():
 	# player and bin go just below the middle of the last row
 	var bottom_middle: Vector2 = to_level * Vector2(flat.get_center().x, flat.end.y) + shift
 	$Player.position = Vector2(bottom_middle.x, spawn_y)
-	# the bin is a flat pad on the field plane, like a plot: walk over it, press E
-	var bin_spot: Vector2 = $Player.position + Vector2(350, 0)
+	# the drop off is a stall one plot big: walk up to it, press E
+	var bin_spot: Vector2 = $Player.position + Vector2(350, STALL_DROP)
 	var bin: Node2D = $Bin
-	bin.reparent($FieldPlane, false)
-	bin.position = $FieldPlane.to_local(bin_spot)
-	_make_sign("BIN", bin_spot)
+	bin.position = bin_spot
+	_make_stall("drop", bin_spot)
 
 	# cliff on the left and a dirt path in from the top left, drawn flat on the plane
 	var plots: Node2D = $FieldPlane/Plots
@@ -196,7 +197,7 @@ func _build_world():
 	var sx_top: float = (plots.get_global_transform() * Vector2(xe, y_top)).x
 	var sx_bot: float = (plots.get_global_transform() * Vector2(xe, y_bot)).x
 	var left := maxf(sx_top, sx_bot) + 40.0
-	_make_grocer(Vector2(maxf($Player.position.x - 350.0, left + 70.0), spawn_y))
+	_make_grocer(Vector2(maxf($Player.position.x - 300.0, left + 10.0), spawn_y + STALL_DROP))
 	if watering:
 		_make_well($Player.position + Vector2(175, 0))
 	# the fence starts at the cliff
@@ -691,27 +692,22 @@ func buy_grocer(i: int) -> String:
 	_refresh_stats()
 	return msg
 
-# A flat pad on the field plane, like the bin, but teal.
+# The grocer's stall. The pad node is only the spot the player interacts with.
 func _make_grocer(spot: Vector2):
 	var pad := Node2D.new()
 	pad.add_to_group("grocer")
-	var rim := ColorRect.new()
-	rim.color = Color(0.1, 0.35, 0.3)
-	rim.position = Vector2(-60, -60)
-	rim.size = Vector2(120, 120)
-	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.add_child(rim)
-	var body := ColorRect.new()
-	body.color = Color(0.2, 0.65, 0.55)
-	body.position = Vector2(-40, -40)
-	body.size = Vector2(80, 80)
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.add_child(body)
-	$FieldPlane.add_child(pad)
-	pad.position = $FieldPlane.to_local(spot)
-	_make_sign("GROCER", spot)
+	pad.position = spot
+	add_child(pad)
+	_make_stall("grocer", spot)
 
-# A blue pad with a water mark, like the bin: stand on it and press E to fill the bucket.
+# The building itself (art and collision), see stall.gd.
+func _make_stall(kind: String, spot: Vector2):
+	var stall = STALL.new()
+	stall.kind = kind
+	stall.position = spot + Vector2(0, STALL.SORT_Y)
+	add_child(stall)
+
+# A blue pad with a water mark: stand on it and press E to fill the bucket.
 func _make_well(spot: Vector2):
 	var pad := Node2D.new()
 	pad.add_to_group("well")

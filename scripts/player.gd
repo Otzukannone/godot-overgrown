@@ -654,7 +654,7 @@ func _interact():
 		pass
 	elif plot.is_ready():
 		if bag.size() >= max_bag:
-			message.emit("Bag full! Deliver to the bin")
+			message.emit("Bag full! Deliver to the drop off")
 			return
 		bag.append(plot.harvest())
 		bag_changed.emit()

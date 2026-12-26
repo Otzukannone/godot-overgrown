@@ -1,6 +1,7 @@
 extends Control
 # The merchant's shop: a counter, the old man behind it, and three item cards at a time.
-# Left / Right pick an item (the row scrolls), Enter buys, Down goes to the back button.
+# Left / Right pick an item (the page turns at the edge), Enter buys, Down goes to the back button.
+# The arrows on screen turn a whole page of three.
 # The mouse works too: hover a card to look at it, click to buy.
 
 const UI := preload("res://scripts/ui_kit.gd")
@@ -244,7 +245,14 @@ func _slot_input(event: InputEvent, i: int):
 
 func _arrow_input(event: InputEvent, dir: int):
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_move(dir)
+		_turn_page(dir)
+
+# Jumps three items, keeping the same card position (the last page may be shorter).
+func _turn_page(dir: int):
+	var page := sel / 3 + dir
+	if page < 0 or page > (Game.SHOP.size() - 1) / 3:
+		return
+	_move(dir * 3)
 
 func _move(dir: int):
 	var moved := clampi(sel + dir, 0, Game.SHOP.size() - 1)
@@ -273,11 +281,7 @@ func _buy():
 
 func _refresh():
 	var n: int = Game.SHOP.size()
-	if sel < first:
-		first = sel
-	if sel > first + 2:
-		first = sel - 2
-	first = clampi(first, 0, maxi(0, n - 3))
+	first = sel / 3 * 3   # the page that holds the picked item: 0, 3, 6...
 	coins_label.text = str(Game.money)
 	left_arrow.modulate.a = 1.0 if first > 0 else 0.25
 	right_arrow.modulate.a = 1.0 if first + 3 < n else 0.25
