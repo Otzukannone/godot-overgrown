@@ -51,17 +51,13 @@ func _ready():
 	add_child(bag_label)
 	# the suggested objective (only when the level has one)
 	objective_plaque = Panel.new()
-	objective_plaque.add_theme_stylebox_override("panel", UI.box(WOOD, Color("a7791f"), 5, 10))
-	UI.place(objective_plaque, 16, 68, 520, 46)
+	objective_plaque.add_theme_stylebox_override("panel", UI.box(WOOD, EDGE, 5, 10))
+	UI.place(objective_plaque, 16, 68, 260, 40)
 	objective_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	objective_plaque.visible = false
 	add_child(objective_plaque)
-	objective_label = UI.label("", 20, Color.WHITE, 5, EDGE)
-	objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	objective_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	objective_label.clip_text = false
-	UI.place(objective_label, 28, 68, 496, 46)
+	objective_label = UI.label("", 18, Color.WHITE, 5, EDGE)
+	UI.place(objective_label, 16, 68, 260, 40)
 	objective_label.visible = false
 	add_child(objective_label)
 	# bucket (only on the watering levels)
@@ -156,30 +152,6 @@ func set_bucket(enabled: bool, splashes: int, capacity: int):
 func set_weather(text: String):
 	weather_label.text = text
 
-# Keep the objective plaque readable when the game window is resized.
-func _notification(what: int):
-	if what == NOTIFICATION_RESIZED:
-		_layout_objective()
-
-func _layout_objective():
-	if objective_plaque == null or objective_label == null:
-		return
-	var viewport_width := get_viewport_rect().size.x
-	# Give the two-crop objective room to display its full progress on different
-	# window sizes. Never center-clip the string down to a trailing fragment like "0/8".
-	var panel_width := minf(560.0, maxf(220.0, viewport_width - 32.0))
-	var label_width := maxf(180.0, panel_width - 24.0)
-	var font_size := 20
-	if panel_width < 420.0:
-		font_size = 17
-	elif objective_label.text.length() > 30:
-		font_size = 18
-	var y := 112.0 if bucket_plaque != null and bucket_plaque.visible else 68.0
-	var panel_height := 46.0
-	UI.place(objective_plaque, 16.0, y, panel_width, panel_height)
-	UI.place(objective_label, 28.0, y, label_width, panel_height)
-	objective_label.add_theme_font_size_override("font_size", font_size)
-
 # The suggested objective, e.g. "Tomatoes 3/8  Corn 2/6". Hidden when there is none.
 func set_objective(text: String, done: bool):
 	if objective_plaque == null:
@@ -188,7 +160,9 @@ func set_objective(text: String, done: bool):
 	objective_label.visible = text != ""
 	objective_label.text = text
 	objective_label.add_theme_color_override("font_color", Color("b9f27a") if done else Color.WHITE)
-	_layout_objective()
+	var y := 112.0 if bucket_plaque.visible else 68.0
+	objective_plaque.position.y = y
+	objective_label.position.y = y
 
 func set_seed(id: String):
 	if id != selected:

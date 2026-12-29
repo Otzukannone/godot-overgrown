@@ -16,6 +16,7 @@ const DIALOGUE_UI := preload("res://scripts/dialogue.gd")
 const HUD_KIT := preload("res://scripts/hud.gd")
 const END_MENU := preload("res://scripts/end_menu.gd")
 const PAUSE_MENU := preload("res://scripts/pause_menu.gd")
+const PAUSE_SETTINGS := preload("res://scripts/pause_settings.gd")
 const FENCE_FX := preload("res://scripts/fence_fx.gd")
 const TERRAIN_FX := preload("res://scripts/terrain_fx.gd")
 const GULL := preload("res://scripts/hostile.gd")
@@ -65,6 +66,7 @@ var talk_kind := ""
 var dialogue: Control
 var end_menu: Control
 var pause_menu: Control
+var pause_settings: Control
 var cam
 var hostile_cfg := {}         # from the level data, e.g. seagulls on the island
 var hostile_timer := 0.0
@@ -480,6 +482,7 @@ func _setup_systems(data: Dictionary):
 	pause_menu.retry.connect(_on_retry)
 	pause_menu.finish.connect(_on_pause_finish)
 	pause_menu.resume.connect(_close_pause)
+	pause_menu.settings.connect(_on_pause_settings)
 	talk_layer.add_child(pause_menu)
 	if not Game.return_end.is_empty():
 		_restore_end_menu.call_deferred()
@@ -842,6 +845,22 @@ func _open_pause():
 func _close_pause():
 	pause_menu.close()
 	get_tree().paused = false
+
+func _on_pause_settings():
+	if pause_settings != null and is_instance_valid(pause_settings):
+		return
+	pause_menu.close()
+	pause_settings = PAUSE_SETTINGS.new()
+	pause_settings.closed.connect(_on_pause_settings_closed)
+	pause_menu.get_parent().add_child(pause_settings)
+
+func _on_pause_settings_closed():
+	if pause_settings != null and is_instance_valid(pause_settings):
+		pause_settings.queue_free()
+	pause_settings = null
+	if pause_menu != null and is_instance_valid(pause_menu):
+		pause_menu.open()
+		pause_menu.focus_settings()
 
 # Finish: end the match now, scored on the coins delivered so far (same result screen).
 func _on_pause_finish():
