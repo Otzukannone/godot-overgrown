@@ -50,6 +50,10 @@ func shoo(from_pos: Vector2):
 	if state == State.FLEE:
 		return
 	GameLog.add("BIRD", "%s scared off" % kind)
+	# The departure cue is for a bird the player can actually see. A bird shot
+	# while still off-screen has already made its warning call before approaching.
+	if is_on_screen():
+		Sfx.play("crow_scared_off" if kind == "crow" else "seagull_scared_off")
 	var away := global_position - from_pos
 	_flee(Vector2(signf(away.x) if absf(away.x) > 1.0 else 1.0, -0.55))
 	for i in 7:
@@ -65,6 +69,25 @@ func _set_frame(frame: int):
 	art.texture = PIXEL_ART.gull(frame, kind)
 	var px: float = PIXEL_ART.PX
 	art.position = Vector2(0, -art.texture.get_height() * px / 2.0)
+
+# True only while at least part of the bird sprite overlaps the actual viewport.
+# The player weapon uses this to avoid frightening birds that are still approaching off-screen.
+func is_on_screen() -> bool:
+	var viewport := get_viewport()
+	if viewport == null or not is_instance_valid(art) or art.texture == null:
+		return false
+	var sprite_rect: Rect2 = art.get_rect()
+	var canvas_xform: Transform2D = art.get_global_transform_with_canvas()
+	var p0: Vector2 = canvas_xform * sprite_rect.position
+	var p1: Vector2 = canvas_xform * Vector2(sprite_rect.end.x, sprite_rect.position.y)
+	var p2: Vector2 = canvas_xform * sprite_rect.end
+	var p3: Vector2 = canvas_xform * Vector2(sprite_rect.position.x, sprite_rect.end.y)
+	var min_x := minf(minf(p0.x, p1.x), minf(p2.x, p3.x))
+	var max_x := maxf(maxf(p0.x, p1.x), maxf(p2.x, p3.x))
+	var min_y := minf(minf(p0.y, p1.y), minf(p2.y, p3.y))
+	var max_y := maxf(maxf(p0.y, p1.y), maxf(p2.y, p3.y))
+	var screen_bounds := Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x, max_y - min_y))
+	return screen_bounds.intersects(viewport.get_visible_rect())
 
 func _process(delta):
 	if is_instance_valid(level) and (not level.running or level.shopping or level.talking):

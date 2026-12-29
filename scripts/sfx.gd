@@ -87,6 +87,21 @@ const SOUNDS := {
 	"thunder_mid": {"files": ["weather/thunder_mid.ogg"], "db": -8.0, "pitch": 0.02, "bus": "SFX", "cooldown": 1.0},
 	"thunder_distant": {"files": ["weather/thunder_distant.ogg"], "db": -12.0, "pitch": 0.02, "bus": "SFX", "cooldown": 1.0},
 
+	# ---- wildlife: seagulls and crows ----
+	# Each bird alternates A/B locally; the clips are intentionally short ambient calls.
+	"seagull_call_a": {"files": ["birds/seagull_chirp_a.ogg"], "db": -10.0,
+		"pitch": 0.015, "bus": "SFX", "cooldown": 0.35},
+	"seagull_call_b": {"files": ["birds/seagull_chirp_b.ogg"], "db": -10.0,
+		"pitch": 0.015, "bus": "SFX", "cooldown": 0.35},
+	"seagull_scared_off": {"files": ["birds/seagull_scared_off.ogg"], "db": -8.0,
+		"pitch": 0.0, "bus": "SFX"},
+	"crow_call_a": {"files": ["birds/crow_call_a.ogg"], "db": -10.0,
+		"pitch": 0.015, "bus": "SFX", "cooldown": 0.35},
+	"crow_call_b": {"files": ["birds/crow_call_b.ogg"], "db": -10.0,
+		"pitch": 0.015, "bus": "SFX", "cooldown": 0.35},
+	"crow_scared_off": {"files": ["birds/crow_scared_off.ogg"], "db": -8.0,
+		"pitch": 0.0, "bus": "SFX"},
+
 	# ---- merchant / grocer / bin ----
 	"coin_sell": {"files": ["merchant/coin_clink_1.ogg"], "db": -8.0, "pitch": 0.04, "bus": "SFX"},
 	"coin_multi": {"files": ["merchant/cash_register_sell.ogg"], "db": -7.0, "pitch": 0.02, "bus": "SFX"},
@@ -225,6 +240,15 @@ func _load(file: String) -> AudioStream:
 	var s := load(path) as AudioStream
 	_streams[file] = s
 	return s
+
+# Warm the wildlife clips before the first flock arrives so the warning call is
+# not held up by loading an OGG file on its first play.
+func preload_bird_audio() -> void:
+	for id in ["seagull_call_a", "seagull_call_b", "seagull_scared_off",
+			"crow_call_a", "crow_call_b", "crow_scared_off"]:
+		var def: Dictionary = SOUNDS.get(id, {})
+		for file in def.get("files", []):
+			_load(str(file))
 
 # ---------- ambience ----------
 func play_ambience(theme_id: String, weather_id: String = "") -> void:

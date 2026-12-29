@@ -14,13 +14,13 @@ const AIM_CONE_DEG := 40.0     # a bird must be this close to straight ahead
 const SWAY_RANGE := 230.0      # plants this close lean away from the blast
 const AIM_RANGE := 1300.0      # the blast carries far; birds also flee if you just walk up
 const EJECT_AT := 0.12         # the empty shell pops out this far into the holstering
-# raise = seconds to draw (you stand still, then it fires), holster = seconds to put it away
-# (you can walk meanwhile), muzzle = how far in front of you the smoke starts, puffs = size of
-# the smoke cloud, power = shake and blast strength, hip / aim = where the gun is drawn
+# raise = original-speed draw animation; post_raise_wait = pause while fully raised before firing.
+# holster = time to put the gun away (you can walk meanwhile). The weapon stays steady during the wait.
+# muzzle / puffs / speed describe the shot effects; hip / aim describe the weapon's drawn position.
 const WEAPONS := {
-	"rifle": {"raise": 0.4, "holster": 0.45, "muzzle": 62.0, "puffs": 38, "speed": 330.0,
+	"rifle": {"raise": 0.4, "post_raise_wait": 0.3, "holster": 0.45, "muzzle": 62.0, "puffs": 38, "speed": 330.0,
 		"power": 1.0, "hip": Vector2(10, -10), "aim": Vector2(30, -26), "brass": false},
-	"revolver": {"raise": 0.3, "holster": 0.4, "muzzle": 44.0, "puffs": 22, "speed": 230.0,
+	"revolver": {"raise": 0.3, "post_raise_wait": 0.2, "holster": 0.4, "muzzle": 44.0, "puffs": 22, "speed": 230.0,
 		"power": 0.6, "hip": Vector2(10, -8), "aim": Vector2(26, -24), "brass": true},
 }
 # The bucket swing (Q). The splash lands in an ellipse in front of us: its centre is SPLASH_REACH
@@ -37,7 +37,8 @@ const KNOCK_TIME := 0.55       # the throw itself; for the rest of the stun we l
 const GET_UP_TIME := 0.4       # standing back up at the end of the stun
 const R_IDLE := 0
 const R_RAISE := 1
-const R_HOLSTER := 2
+const R_POST_RAISE_WAIT := 2
+const R_HOLSTER := 3
 
 @export var speed := 170.0
 @export var reach := 70.0
@@ -243,15 +244,15 @@ func _draw_stars(px: float):
 		draw_rect(Rect2(cx - px * 1.5, cy - px * 0.5, px * 3.0, px), Color("ffe14a"))
 		draw_rect(Rect2(cx - px * 0.5, cy - px * 1.5, px, px * 3.0), Color("ffe14a"))
 
-# F: take the rifle out, fire, put it away. Only when it has reloaded and isn't already out.
+# F: cock, draw at the original speed, pause with the gun fully raised, fire, then holster.
 func _start_fire():
 	if not has_rifle or rstate != R_IDLE:
 		return
 	if reload_left > 0.0:
 		message.emit("Reloading... %ds" % ceili(reload_left))
 		return
-	# Play the shared mechanical cock as soon as the player presses F.
-	# The weapon report is delayed until the raise animation finishes in _step_rifle().
+	# Cock audio starts on button press. The original-speed raise animation runs unchanged;
+	# the extra delay happens only after the weapon has reached its fully raised position.
 	Sfx.play("weapon_cock")
 	rstate = R_RAISE
 	rtime = 0.0
@@ -260,6 +261,11 @@ func _step_rifle(delta: float):
 	if rstate == R_RAISE:
 		rtime += delta
 		if rtime >= float(WEAPONS[weapon]["raise"]):
+			rstate = R_POST_RAISE_WAIT
+			rtime = 0.0
+	elif rstate == R_POST_RAISE_WAIT:
+		rtime += delta
+		if rtime >= float(WEAPONS[weapon]["post_raise_wait"]):
 			_fire()
 			rstate = R_HOLSTER
 			rtime = 0.0
@@ -283,6 +289,8 @@ func _pose_rifle(bob: float):
 	var kick := 0.0
 	if rstate == R_RAISE:
 		up = smoothstep(0.0, 1.0, rtime / float(WEAPONS[weapon]["raise"]))
+	elif rstate == R_POST_RAISE_WAIT:
+		up = 1.0  # fully raised; hold this exact pose until the firing delay expires
 	else:
 		up = 1.0 - smoothstep(0.0, 1.0, rtime / float(WEAPONS[weapon]["holster"]))
 		kick = maxf(0.0, 1.0 - rtime / 0.14) * 0.3
@@ -291,7 +299,8 @@ func _pose_rifle(bob: float):
 	var aim: Vector2 = w["aim"]
 	hip.x *= side
 	aim.x *= side
-	rifle_art.position = hip.lerp(aim, up) + Vector2(0.0, bob)
+	var weapon_bob := 0.0 if rstate == R_POST_RAISE_WAIT else bob
+	rifle_art.position = hip.lerp(aim, up) + Vector2(0.0, weapon_bob)
 	rifle_art.rotation = side * ((1.0 - up) * 1.45 - kick)
 
 # The empty red shell flips out of the rifle, bounces and lies there for a few seconds.

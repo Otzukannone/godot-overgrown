@@ -70,6 +70,7 @@ var pause_settings: Control
 var cam
 var hostile_cfg := {}         # from the level data, e.g. seagulls on the island
 var hostile_timer := 0.0
+var hostile_audio_indices := {"gull": 0, "crow": 0}  # alternates arrival calls per species
 var claimed := {}             # plots a bird is already after
 var gear_shown := false       # the rifle cutscene has played
 var fence_x := 0.0            # where the fence starts (at the cliff)
@@ -290,18 +291,32 @@ func _spawn_hostiles() -> float:
 		return 3.0   # nothing planted yet, try again soon
 	options.shuffle()
 	var count := mini(randi_range(1, int(hostile_cfg.get("flock", 2))), options.size())
+	var bird_kind := str(hostile_cfg.get("kind", "gull"))
 	for i in count:
 		var target = options[i]
 		claimed[target] = true
 		var gull = GULL.new()
-		gull.setup(self, target, str(hostile_cfg.get("kind", "gull")))
+		gull.setup(self, target, bird_kind)
 		add_child(gull)
 		var side := -1.0 if randf() < 0.5 else 1.0
 		gull.global_position = target.global_position + Vector2(
 			side * randf_range(800.0, 1000.0), -randf_range(380.0, 520.0))
+		_play_bird_arrival_call(bird_kind, i)
 	show_toast("%s! Press F to scare them off" %
-		("Crows" if hostile_cfg.get("kind", "gull") == "crow" else "Seagulls"))
+		("Crows" if bird_kind == "crow" else "Seagulls"))
 	return float(hostile_cfg.get("every", 16.0)) * randf_range(0.8, 1.2)
+
+# A bird calls while it is still off-screen and flying toward the field. There are
+# no routine calls after it arrives; the only later bird sound is its scared-off cue.
+func _play_bird_arrival_call(bird_kind: String, flock_index: int) -> void:
+	var species := "crow" if bird_kind == "crow" else "gull"
+	var audio_prefix := "crow" if species == "crow" else "seagull"
+	var call_index := int(hostile_audio_indices.get(species, 0))
+	var variant := "a" if call_index % 2 == 0 else "b"
+	hostile_audio_indices[species] = call_index + 1
+	# A small stagger lets each member of a flock be heard separately, but both
+	# warnings still happen well before the birds reach the visible play area.
+	Sfx.play("%s_call_%s" % [audio_prefix, variant], float(flock_index) * 0.45)
 
 func _on_delivered(value):
 	coins += value
@@ -433,6 +448,8 @@ func _setup_systems(data: Dictionary):
 	p.shot_fired.connect(func(power: float): cam.shake(12.0 * power, 0.3))
 	hostile_cfg = data.get("hostiles", {})
 	if not hostile_cfg.is_empty():
+		# Load the bird clips before the first flock so its warning call starts promptly.
+		Sfx.preload_bird_audio()
 		p.set_rifle(true, str(hostile_cfg.get("weapon", "rifle")))
 		hostile_timer = float(hostile_cfg.get("first", 15.0))
 	var mortar_cfg: Dictionary = data.get("mortars", {})
