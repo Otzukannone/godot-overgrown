@@ -17,7 +17,12 @@ var delete_buttons: Array[Button] = []
 var slot_title: Label
 var slot_hint: Label
 var slot_back: Button
-var option_buttons := {}
+var option_buttons := {}                 # setting key -> Button or HSlider
+var option_category_buttons := {}        # category key -> Button
+var option_controls_order: Array[Control] = []
+var option_value_labels := {}             # slider key -> percentage Label
+var current_option_category := "video"
+var option_content: Control
 var option_back: Button
 var dialog: Control
 var dialog_msg: Label
@@ -89,7 +94,7 @@ func _focus_default():
 	elif current == "slots":
 		target = cards[0]
 	elif current == "options":
-		target = option_buttons["fullscreen"]
+		target = option_category_buttons.get(current_option_category)
 	if target:
 		target.grab_focus()
 
@@ -295,53 +300,191 @@ func _ask_delete(i: int):
 			show_screen("menu"), "slots")
 
 # ---------- options ----------
-# One wooden row per entry in Game.OPTION_DEFS. Enter / click steps the setting forward,
-# Left / Right step it back / forward.
+# Two-panel options layout: categories on the left, selected settings on the right.
 func _build_options():
 	var root: Control = screens["options"]
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.08, 0.16, 0.45)
+	dim.color = Color(0.04, 0.08, 0.16, 0.48)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	var title := UI.label("OPTIONS", 56, Color("facc15"), 10)
-	UI.place(title, 290, 28, 700, 80)
+	UI.place(title, 250, 12, 780, 70)
 	root.add_child(title)
-	var hint := UI.label("Enter / click to change     Left / Right to adjust", 20, Color.WHITE, 4)
-	UI.place(hint, 290, 108, 700, 30)
+	var hint := UI.label("Choose a category     Enter / click to change settings", 19, Color.WHITE, 4)
+	UI.place(hint, 250, 78, 780, 28)
 	root.add_child(hint)
-	var ordered: Array[Button] = []
-	for i in Game.OPTION_DEFS.size():
-		var def: Dictionary = Game.OPTION_DEFS[i]
-		var b := UI.wood_button("", 32)
-		UI.place(b, 380, 150 + i * 78, 520, 64)
-		b.pressed.connect(_change_option.bind(def.key, 1))
-		b.gui_input.connect(_option_gui_input.bind(def.key))
+
+	# Narrow category panel.
+	var left_board := Panel.new()
+	left_board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 14))
+	UI.place(left_board, 118, 126, 278, 516)
+	root.add_child(left_board)
+	var left_inner := Panel.new()
+	left_inner.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Color(0, 0, 0, 0), 0, 8, false))
+	UI.place(left_inner, 132, 140, 250, 488)
+	root.add_child(left_inner)
+
+	# Wide settings panel.
+	var right_board := Panel.new()
+	right_board.add_theme_stylebox_override("panel", UI.box(UI.BOARD, UI.BOARD_DARK, 5, 14))
+	UI.place(right_board, 414, 126, 748, 516)
+	root.add_child(right_board)
+	var right_inner := Panel.new()
+	right_inner.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Color(0, 0, 0, 0), 0, 8, false))
+	UI.place(right_inner, 430, 140, 716, 488)
+	root.add_child(right_inner)
+
+	var category_heading := UI.label("SETTINGS", 28, UI.INK, 2, UI.BOARD_DARK)
+	UI.place(category_heading, 136, 146, 242, 46)
+	root.add_child(category_heading)
+	var ordered_categories: Array[Button] = []
+	for i in Game.OPTION_CATEGORIES.size():
+		var category: Dictionary = Game.OPTION_CATEGORIES[i]
+		var key := str(category.key)
+		var b := UI.wood_button(str(category.title), 25)
+		b.toggle_mode = true
+		UI.place(b, 142, 202 + i * 78, 230, 60)
+		b.pressed.connect(_select_option_category.bind(key))
 		root.add_child(b)
-		option_buttons[def.key] = b
-		ordered.append(b)
-	option_back = UI.wood_button("BACK", 30)
-	UI.place(option_back, 540, 636, 200, 64)
+		option_category_buttons[key] = b
+		ordered_categories.append(b)
+	for i in ordered_categories.size():
+		var category_button := ordered_categories[i]
+		category_button.focus_neighbor_top = category_button.get_path_to(ordered_categories[(i - 1 + ordered_categories.size()) % ordered_categories.size()])
+		category_button.focus_neighbor_bottom = category_button.get_path_to(ordered_categories[(i + 1) % ordered_categories.size()])
+		category_button.focus_neighbor_left = NodePath(".")
+
+	option_back = UI.wood_button("BACK", 27)
+	UI.place(option_back, 142, 548, 230, 62)
 	option_back.pressed.connect(show_screen.bind("menu"))
 	root.add_child(option_back)
-	ordered.append(option_back)
-	for i in ordered.size():
-		var b := ordered[i]
-		b.focus_neighbor_top = b.get_path_to(ordered[(i + ordered.size() - 1) % ordered.size()])
-		b.focus_neighbor_bottom = b.get_path_to(ordered[(i + 1) % ordered.size()])
-		b.focus_neighbor_left = NodePath(".")
-		b.focus_neighbor_right = NodePath(".")
+	option_back.focus_neighbor_top = option_back.get_path_to(ordered_categories[ordered_categories.size() - 1])
+	option_back.focus_neighbor_bottom = NodePath(".")
+	option_back.focus_neighbor_left = NodePath(".")
+	option_back.focus_neighbor_right = NodePath(".")
+	ordered_categories[ordered_categories.size() - 1].focus_neighbor_bottom = ordered_categories[ordered_categories.size() - 1].get_path_to(option_back)
+
+	option_content = Control.new()
+	option_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(option_content, 430, 140, 716, 488)
+	root.add_child(option_content)
+	_select_option_category(current_option_category, false)
+
+func _select_option_category(key: String, move_focus := true):
+	current_option_category = key
+	for category_key in option_category_buttons:
+		var b: Button = option_category_buttons[category_key]
+		b.button_pressed = str(category_key) == key
+	_build_option_settings()
+	if move_focus and not option_controls_order.is_empty():
+		option_controls_order[0].grab_focus.call_deferred()
+
+func _build_option_settings():
+	if option_content == null:
+		return
+	for child in option_content.get_children():
+		child.queue_free()
+	option_buttons.clear()
+	option_value_labels.clear()
+	option_controls_order.clear()
+
+	var category_title := ""
+	var category_description := ""
+	for category in Game.OPTION_CATEGORIES:
+		if str(category.key) == current_option_category:
+			category_title = str(category.title)
+			category_description = str(category.description)
+			break
+	var heading := UI.label(category_title, 34, UI.INK, 3, UI.BOARD_DARK)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UI.place(heading, 18, 8, 680, 44)
+	option_content.add_child(heading)
+	var description := UI.label(category_description, 19, Color("70431c"), 1, Color("f4d49a"))
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UI.place(description, 20, 50, 680, 32)
+	option_content.add_child(description)
+
+	var category_defs: Array = []
+	for def in Game.OPTION_DEFS:
+		if str(def.get("category", "")) == current_option_category:
+			category_defs.append(def)
+
+	var y := 96.0
+	for def in category_defs:
+		var key := str(def.key)
+		var row := Panel.new()
+		row.add_theme_stylebox_override("panel", UI.box(Color("d8a35e"), Color("a96a2c"), 2, 5, false))
+		UI.place(row, 12, y, 692, 70)
+		option_content.add_child(row)
+
+		var label := UI.label(str(def.title), 25, UI.INK, 1, Color("f4d49a"))
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		UI.place(label, 18, 8, 300, 54)
+		row.add_child(label)
+
+		if str(def.type) == "slider":
+			var slider := HSlider.new()
+			slider.min_value = 0.0
+			slider.max_value = 100.0
+			slider.step = 5.0
+			slider.value = float(Game.options.get(key, 100))
+			slider.focus_mode = Control.FOCUS_ALL
+			UI.place(slider, 326, 19, 276, 34)
+			slider.value_changed.connect(_set_option_slider.bind(key))
+			row.add_child(slider)
+			option_buttons[key] = slider
+			option_controls_order.append(slider)
+			var value_label := UI.label("%d%%" % int(slider.value), 24, UI.INK, 1, Color("f4d49a"))
+			UI.place(value_label, 606, 8, 72, 54)
+			row.add_child(value_label)
+			option_value_labels[key] = value_label
+		else:
+			var b := UI.wood_button(Game.option_text(def), 24)
+			UI.place(b, 410, 8, 252, 54)
+			b.pressed.connect(_change_option.bind(key, 1))
+			b.gui_input.connect(_option_gui_input.bind(key))
+			row.add_child(b)
+			option_buttons[key] = b
+			option_controls_order.append(b)
+		y += 78.0
+
+	for i in option_controls_order.size():
+		var control := option_controls_order[i]
+		control.focus_neighbor_top = control.get_path_to(option_controls_order[i - 1] if i > 0 else option_category_buttons[current_option_category])
+		control.focus_neighbor_bottom = control.get_path_to(option_controls_order[i + 1] if i + 1 < option_controls_order.size() else option_back)
+		control.focus_neighbor_left = control.get_path_to(option_category_buttons[current_option_category])
+		control.focus_neighbor_right = NodePath(".")
+	if not option_controls_order.is_empty():
+		option_back.focus_neighbor_top = option_back.get_path_to(option_controls_order[option_controls_order.size() - 1])
+		option_category_buttons[current_option_category].focus_neighbor_right = option_category_buttons[current_option_category].get_path_to(option_controls_order[0])
 
 func _refresh_options():
 	for def in Game.OPTION_DEFS:
-		var b: Button = option_buttons[def.key]
-		b.text = Game.option_text(def)
+		var key := str(def.key)
+		if not option_buttons.has(key):
+			continue
+		if str(def.type) == "slider":
+			var slider: HSlider = option_buttons[key]
+			slider.set_value_no_signal(float(Game.options.get(key, 100)))
+			var value_label: Label = option_value_labels[key]
+			value_label.text = "%d%%" % int(slider.value)
+		else:
+			var b: Button = option_buttons[key]
+			b.text = Game.option_text(def)
 
 func _change_option(key: String, dir: int):
 	Game.cycle_option(key, dir)
 	_refresh_options()
 
-# Left / Right on a focused row adjusts it (this runs before the focus navigation).
+func _set_option_slider(value: float, key: String):
+	Game.set_option_slider(key, value)
+	if option_value_labels.has(key):
+		var value_label: Label = option_value_labels[key]
+		value_label.text = "%d%%" % int(round(value / 5.0) * 5.0)
+
+# Left / Right on a focused toggle/choice cycles the setting immediately.
 func _option_gui_input(event: InputEvent, key: String):
 	if event.is_action_pressed("ui_left"):
 		_change_option(key, -1)

@@ -657,11 +657,15 @@ func _open_grocer():
 		return
 	shopping = true
 	$Player.frozen = true
+	# Pause the complete scene tree so crops cannot grow, ripen, rot, or accumulate snow.
+	# GrocerUI uses PROCESS_MODE_ALWAYS so it remains interactive on top of the pause.
+	get_tree().paused = true
 	grocer_ui.open()
 
 func _close_grocer():
 	shopping = false
 	$Player.frozen = false
+	get_tree().paused = false
 
 # Which GROCER entries this level sells: the rain items, except in the snow.
 func grocer_indices() -> Array:
@@ -672,6 +676,9 @@ func grocer_indices() -> Array:
 	var list: Array = []
 	for i in Game.GROCER.size():
 		var id: String = Game.GROCER[i].id
+		# Rain support is disabled for this build; its definitions remain in Game.GROCER.
+		if id == "pawang" or id == "air":
+			continue
 		if snowy and (id == "pawang" or id == "air"):
 			continue
 		list.append(i)
@@ -687,6 +694,9 @@ func grocer_status(i: int) -> String:
 func buy_grocer(i: int) -> String:
 	var item: Dictionary = Game.GROCER[i]
 	var id: String = item.id
+	# Retained for future reconfiguration, but disabled in the current build.
+	if id == "pawang" or id == "air":
+		return "Rain support is temporarily unavailable"
 	if item.get("once", false) and lb.get(id, false):
 		return "Already active this level"
 	if Game.money < int(item.price):

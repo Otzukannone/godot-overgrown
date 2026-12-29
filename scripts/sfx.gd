@@ -139,6 +139,7 @@ func _ready():
 	_amb = AudioStreamPlayer.new()
 	_amb.bus = BUS_AMBIENCE
 	add_child(_amb)
+	apply_volume_options()
 	get_tree().node_added.connect(_on_node_added)
 
 func _make_buses():
@@ -149,9 +150,27 @@ func _make_buses():
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
 
+
+# Apply the four independent volume sliders from the saved Options menu.
+func apply_volume_options() -> void:
+	_set_bus_percent("Master", "master_volume")
+	_set_bus_percent(BUS_SFX, "sfx_volume")
+	_set_bus_percent(BUS_AMBIENCE, "ambience_volume")
+	_set_bus_percent(BUS_UI, "ui_volume")
+
+func _set_bus_percent(bus_name: String, option_key: String) -> void:
+	var bus_index := AudioServer.get_bus_index(bus_name)
+	if bus_index < 0:
+		return
+	var volume := clampf(float(Game.options.get(option_key, 100)) / 100.0, 0.0, 1.0)
+	AudioServer.set_bus_volume_db(bus_index, -80.0 if volume <= 0.0 else linear_to_db(volume))
+
 # ---------- one-shots ----------
 func play(id: String, delay := 0.0) -> void:
 	if not enabled:
+		return
+	# The hover cue can be disabled independently without affecting click feedback.
+	if id == "ui_hover" and not bool(Game.options.get("ui_hover_sound", true)):
 		return
 	if delay > 0.0:
 		get_tree().create_timer(delay).timeout.connect(play.bind(id))

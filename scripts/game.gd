@@ -24,17 +24,26 @@ const LEVEL_PAYOUTS := [
 # Fixed side-objective bonus by stage (level 1 through 6).
 const OBJECTIVE_BONUSES := [50, 55, 60, 65, 70, 75]
 const OPTIONS_PATH := "user://options.json"
-# The rows of the Options screen, top to bottom. "toggle" is ON/OFF; "choice" cycles through
-# "choices" (shown as "labels"). To add a setting: put its default in `options` below, add a
-# row here, and read Game.options[key] wherever it should take effect.
+# Options are grouped into left-hand categories and right-hand setting rows.
+# Types: toggle = ON/OFF, choice = cycle the listed values, slider = 0..100 percent.
+const OPTION_CATEGORIES := [
+	{"key": "video", "title": "VIDEO", "description": "Display, rendering, and visual effects."},
+	{"key": "audio", "title": "AUDIO", "description": "Adjust the volume of each sound group."},
+	{"key": "accessibility", "title": "ACCESSIBILITY", "description": "Reduce visual motion and intense screen flashes."},
+]
 const OPTION_DEFS := [
-	{"key": "fullscreen", "title": "Fullscreen", "type": "toggle"},
-	{"key": "vsync", "title": "VSync", "type": "toggle"},
-	{"key": "pixel", "title": "Pixel filter", "type": "choice",
+	{"key": "fullscreen", "title": "Fullscreen", "type": "toggle", "category": "video"},
+	{"key": "vsync", "title": "VSync", "type": "toggle", "category": "video"},
+	{"key": "pixel", "title": "Pixel filter", "type": "choice", "category": "video",
 		"choices": [0, 3, 4, 2], "labels": ["OFF", "3 PX", "4 PX", "2 PX"]},
-	{"key": "flash", "title": "Lightning flash", "type": "toggle"},
-	{"key": "shake", "title": "Screen shake", "type": "toggle"},
-	{"key": "weather_fx", "title": "Weather effects", "type": "toggle"},
+	{"key": "weather_fx", "title": "Weather effects", "type": "toggle", "category": "video"},
+	{"key": "master_volume", "title": "Master volume", "type": "slider", "category": "audio"},
+	{"key": "sfx_volume", "title": "Sound effects", "type": "slider", "category": "audio"},
+	{"key": "ambience_volume", "title": "Ambience volume", "type": "slider", "category": "audio"},
+	{"key": "ui_volume", "title": "Interface volume", "type": "slider", "category": "audio"},
+	{"key": "ui_hover_sound", "title": "UI hover sounds", "type": "toggle", "category": "audio"},
+	{"key": "shake", "title": "Screen shake", "type": "toggle", "category": "accessibility"},
+	{"key": "flash", "title": "Lightning flash", "type": "toggle", "category": "accessibility"},
 ]
 
 # "theme" picks colors and the animated backdrop (see THEMES).
@@ -271,7 +280,8 @@ var upgrades := {"bag": 0, "boots": 0, "fert": 0, "bucket": 0, "corn": 0, "melon
 var boosts := {"drink": false, "time": false}   # bought for the next level
 var seed_id := "tomato"
 var options := {"fullscreen": false, "vsync": true, "pixel": 0, "flash": true,
-	"shake": true, "weather_fx": true}
+	"shake": true, "weather_fx": true, "master_volume": 100, "sfx_volume": 100,
+	"ambience_volume": 100, "ui_volume": 100, "ui_hover_sound": true}
 var pixel_fx: Node   # the blocky-look layer, so changing "pixel" can refresh it at once
 
 func _ready():
@@ -535,19 +545,24 @@ func apply_options():
 		if options.get("vsync", true) else DisplayServer.VSYNC_DISABLED)
 	if pixel_fx != null and is_instance_valid(pixel_fx):
 		pixel_fx.apply()
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("apply_volume_options"):
+		sfx.apply_volume_options()
 
-# What the Options screen shows for one row, e.g. "Fullscreen:  ON".
+# What the Options screen shows for one row, e.g. "Fullscreen: ON" or "Master volume: 80%".
 func option_text(def: Dictionary) -> String:
 	var shown := ""
 	if def.type == "choice":
 		var vals: Array = def["choices"]
 		var i: int = vals.find(int(options.get(def.key, vals[0])))
 		shown = str(def["labels"][maxi(i, 0)])
+	elif def.type == "slider":
+		shown = "%d%%" % int(options.get(def.key, 100))
 	else:
 		shown = "ON" if options.get(def.key, false) else "OFF"
 	return "%s:  %s" % [def.title, shown]
 
-# Steps one setting (dir = 1 next / -1 previous), then saves and applies it.
+# Steps a toggle/choice setting (dir = 1 next / -1 previous), then saves and applies it.
 func cycle_option(key: String, dir := 1):
 	for def in OPTION_DEFS:
 		if def.key != key:
@@ -556,8 +571,20 @@ func cycle_option(key: String, dir := 1):
 			var vals: Array = def["choices"]
 			var i := maxi(vals.find(int(options.get(key, vals[0]))), 0)
 			options[key] = vals[wrapi(i + dir, 0, vals.size())]
+		elif def.type == "toggle":
+			options[key] = not bool(options.get(key, false))
 		else:
-			options[key] = not options.get(key, false)
+			return
+		save_options()
+		apply_options()
+		return
+
+# Slider values are stored as integer percentages so the options file stays human-readable.
+func set_option_slider(key: String, value: float):
+	var next_value := clampi(roundi(value / 5.0) * 5, 0, 100)
+	if int(options.get(key, 100)) == next_value:
+		return
+	options[key] = next_value
 	save_options()
 	apply_options()
 
