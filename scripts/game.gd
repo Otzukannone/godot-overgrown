@@ -8,6 +8,21 @@ const PAN_EXTRA := 200.0   # extra sky above the map that the camera can look up
 const MAX_COLS := 18   # plots across (left to right)
 const MAX_ROWS := 6    # plots deep (top to bottom)
 const START_MONEY := 30
+
+# Fixed level-clear payouts by achieved star tier: [1 star, 2 stars, 3 stars].
+# A stage's first successful clear pays its full 3-star payout. Replays receive
+# the 1-star base payout, plus one-time differences for newly achieved star tiers.
+const LEVEL_PAYOUTS := [
+	[100, 150, 200],
+	[150, 225, 300],
+	[200, 300, 400],
+	[250, 375, 500],
+	[300, 450, 600],
+	[400, 600, 800],
+]
+
+# Fixed side-objective bonus by stage (level 1 through 6).
+const OBJECTIVE_BONUSES := [50, 55, 60, 65, 70, 75]
 const OPTIONS_PATH := "user://options.json"
 # The rows of the Options screen, top to bottom. "toggle" is ON/OFF; "choice" cycles through
 # "choices" (shown as "labels"). To add a setting: put its default in `options` below, add a
@@ -39,10 +54,10 @@ const OPTION_DEFS := [
 const LEVELS := [
 	{"name": "Overgrown Lands", "theme": "green", "weather": "sunny",
 		"weather_plan": [[0, "sunny"], [70, "cloudy"], [110, "sunny"]],
-		"time": 150.0, "target": 140, "grow": 12.0, "cols": 3, "rows": 3},
+		"time": 150.0, "target": 240, "grow": 12.0, "cols": 3, "rows": 3},
 	{"name": "Island", "theme": "island", "weather": "cloudy",
 		"weather_plan": [[0, "cloudy"], [50, "light_rain"], [120, "rain"]],
-		"time": 210.0, "target": 245, "grow": 15.0,
+		"time": 210.0, "target": 320, "grow": 15.0,
 		# small groups of plots with a one-plot lane between them, all close to the bin
 		"layout": [
 			"##.###.###",
@@ -55,7 +70,7 @@ const LEVELS := [
 	{"name": "Dry Lands", "theme": "desert", "weather": "dry", "watering": true,
 		"ambience": "drylands", "vista_crows": true,   # desert wind loop; crows circling in the sky
 		"weather_plan": [[0, "sunny"], [45, "dry"]],
-		"time": 240.0, "target": 390, "grow": 18.0,
+		"time": 240.0, "target": 427, "grow": 18.0,
 		"layout": [
 			"###.##.###",
 			"###.##.###",
@@ -67,7 +82,7 @@ const LEVELS := [
 	{"name": "Wild West", "theme": "desert", "weather": "dry", "watering": true,
 		"vista_train": true,   # distant train + riders in the backdrop
 		"weather_plan": [[0, "sunny"], [40, "dry"]],
-		"time": 270.0, "target": 435, "grow": 18.5,
+		"time": 270.0, "target": 853, "grow": 18.5,
 		# thin at the top, heavy at the bottom (the bin is below the field)
 		"layout": [
 			"...##..##...",
@@ -80,11 +95,11 @@ const LEVELS := [
 			"flock": 3}},
 	{"name": "Frostbite Valley", "theme": "winter", "weather": "snow",
 		"weather_plan": [[0, "cloudy"], [35, "snow"]],
-		"time": 300.0, "target": 480, "grow": 19.0, "cols": 14, "rows": 6,
+		"time": 300.0, "target": 1707, "grow": 19.0, "cols": 14, "rows": 6,
 		"scatter": 0.35, "seed": 11},
 	{"name": "Battleground", "theme": "battle", "weather": "storm",
 		"weather_plan": [[0, "cloudy"], [90, "storm"]],
-		"time": 355.0, "target": 665, "grow": 20.0,
+		"time": 355.0, "target": 2133, "grow": 20.0,
 		"layout": [
 			"..................",   # blank top strip: room for a new mechanic
 			"#####.#####.######",
@@ -186,9 +201,9 @@ const DIALOGUE := {
 const CROPS := {
 	"tomato": {"name": "Tomato", "grow": 1.0, "value": 10, "color": Color(0.9, 0.15, 0.15),
 		"art_size": Vector2(28, 36), "rot": 80.0},
-	"corn": {"name": "Corn", "grow": 1.7, "value": 30, "color": Color(0.98, 0.8, 0.08),
+	"corn": {"name": "Corn", "grow": 1.7, "value": 25, "color": Color(0.98, 0.8, 0.08),
 		"art_size": Vector2(24, 50), "rot": 48.0},
-	"melon": {"name": "Melon", "grow": 2.5, "value": 70, "color": Color(0.09, 0.64, 0.29),
+	"melon": {"name": "Melon", "grow": 2.5, "value": 50, "color": Color(0.09, 0.64, 0.29),
 		"art_size": Vector2(40, 30), "rot": 30.0},
 }
 # "rot" = seconds a ripe crop can stand before it rots (tomato slow, corn medium, melon fast)
@@ -251,6 +266,7 @@ var epilogue_seen := false     # stored per save slot; final story only plays on
 var current_slot := -1   # -1 = no save slot (running a level directly with F6)
 var money := 0
 var stars := {}          # {"0": 3, "1": 1}  level index (as text) -> stars
+var payout_stars := {}    # highest star tier whose one-time upgrade bonus has been paid per level
 var upgrades := {"bag": 0, "boots": 0, "fert": 0, "bucket": 0, "corn": 0, "melon": 0}
 var boosts := {"drink": false, "time": false}   # bought for the next level
 var seed_id := "tomato"
@@ -283,12 +299,12 @@ func _use_pixel_font():
 	theme.default_font = font
 	get_tree().root.theme = theme
 
-func stars_for(coins: int, target: int) -> int:
-	if coins >= target * 1.5:
+func stars_for(score: int, target: int) -> int:
+	if score >= target * 1.5:
 		return 3
-	if coins >= target * 1.25:
+	if score >= target * 1.25:
 		return 2
-	if coins >= target:
+	if score >= target:
 		return 1
 	return 0
 
@@ -340,18 +356,33 @@ const OBJECTIVE_ASK := {
 	5: ["Orders from above: deliver {goal}. Get it done and there is a bonus waiting.",
 		"If you can get {goal} to the bin, soldier, the town will pay extra."],
 }
-const OBJECTIVE_REWARD := 0.8   # the bonus is 80% of what those crops are worth, rounded up to 5
-
 func objective_briefing(level_index: int, goal: Dictionary) -> String:
 	var asks: Array = OBJECTIVE_ASK.get(level_index, ["Suggested objective: deliver {goal}."])
 	return str(asks.pick_random()).replace("{goal}", objective_text(goal, true))
 
-# Extra coins for completing the objective: ~20% below the crops' worth, rounded up to 5.
-func objective_reward(goal: Dictionary) -> int:
-	var worth := 0
-	for id in goal:
-		worth += int(goal[id]) * int(CROPS[id].value)
-	return int(ceil(float(worth) * OBJECTIVE_REWARD / 5.0)) * 5
+# Side-objective rewards are fixed by stage, not calculated from crop sale value.
+func objective_reward(level_index: int) -> int:
+	if level_index < 0 or level_index >= OBJECTIVE_BONUSES.size():
+		return 0
+	return int(OBJECTIVE_BONUSES[level_index])
+
+func level_payout(level_index: int, star_tier: int) -> int:
+	if level_index < 0 or level_index >= LEVEL_PAYOUTS.size():
+		return 0
+	var tier := clampi(star_tier, 1, 3)
+	return int(LEVEL_PAYOUTS[level_index][tier - 1])
+
+# Returns the one-time difference between the highest newly achieved star tier
+# and the highest star tier whose bonus has already been paid.
+func level_star_upgrade_bonus(level_index: int, already_paid_stars: int, newly_earned_stars: int) -> int:
+	if level_index < 0 or level_index >= LEVEL_PAYOUTS.size():
+		return 0
+	var previous := clampi(already_paid_stars, 0, 3)
+	var earned := clampi(newly_earned_stars, 0, 3)
+	var bonus := 0
+	for tier in range(maxi(2, previous + 1), earned + 1):
+		bonus += level_payout(level_index, tier) - level_payout(level_index, tier - 1)
+	return bonus
 
 # "14 tomatoes and 6 corn". With `colored`, the plant names get a BBCode blue (dialogue only).
 const OBJECTIVE_BLUE := "#1d4ed8"
@@ -393,6 +424,7 @@ func new_game(n: int):
 	current_slot = n
 	money = START_MONEY
 	stars = {}
+	payout_stars = {}
 	upgrades = {"bag": 0, "boots": 0, "fert": 0, "bucket": 0, "corn": 0, "melon": 0}
 	boosts = {"drink": false, "time": false}
 	seed_id = "tomato"
@@ -409,6 +441,17 @@ func load_slot(n: int) -> bool:
 	money = int(d.get("money", 0))
 	var s = d.get("stars", {})
 	stars = s if s is Dictionary else {}
+	# New economy migration: old saves already banked crop-sale coins for all
+	# stars recorded before this system existed. Treat those tiers as claimed.
+	# New saves persist payout_stars explicitly so higher-star bonuses are paid once.
+	var paid = d.get("payout_stars", null)
+	payout_stars = {}
+	if paid is Dictionary:
+		for k in paid:
+			payout_stars[str(k)] = clampi(int(paid[k]), 0, 3)
+	else:
+		for k in stars:
+			payout_stars[str(k)] = clampi(int(stars[k]), 0, 3)
 	var u = d.get("upgrades", {})
 	for k in upgrades:
 		upgrades[k] = int(u.get(k, 0)) if u is Dictionary else 0
@@ -436,6 +479,7 @@ func save_game():
 	var f := FileAccess.open(slot_path(current_slot), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"money": money, "stars": stars,
+			"payout_stars": payout_stars,
 			"upgrades": upgrades, "boosts": boosts, "seed": seed_id,
 			"prologue_seen": prologue_seen, "epilogue_seen": epilogue_seen}))
 

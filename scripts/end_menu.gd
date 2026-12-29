@@ -61,7 +61,7 @@ func _ready():
 	coins_label = UI.label("", 36, UI.INK)
 	UI.place(coins_label, 0, 226, 600, 44)
 	card.add_child(coins_label)
-	banked_label = UI.label("", 26, Color("7a3a10"))
+	banked_label = UI.label("", 22, Color("7a3a10"))
 	UI.place(banked_label, 0, 266, 600, 34)
 	card.add_child(banked_label)
 	objective_label = UI.label("", 22, Color("5a3a12"))
@@ -101,26 +101,35 @@ func _icon_button(icon: String, x: float, y: float, w: float, h: float, px: int,
 	card.add_child(b)
 	return b
 
-# result: cleared, stars, coins, target, banked, has_next, has_dialogue
+# result: cleared, stars, score (coins), target, fixed payout breakdown, has_next, has_dialogue
 func open(r: Dictionary):
 	var cleared: bool = r.cleared
 	title_label.text = "LEVEL CLEARED!" if cleared else "TIME'S UP!"
 	star_icon.count = int(r.stars)
 	star_icon.queue_redraw()
-	coins_label.text = "Coins: %d / %d" % [int(r.coins), int(r.target)]
+	coins_label.text = "Score: %d / %d" % [int(r.coins), int(r.target)]
 	var ot := str(r.get("objective_text", ""))
 	if ot == "":
 		objective_label.text = ""
-	elif bool(r.get("objective_done", false)):
-		objective_label.text = "Suggested objective: DONE  +%d coins" % int(r.get("objective_reward", 0))
+	elif bool(r.get("objective_done", false)) and cleared:
+		objective_label.text = "Suggested objective: DONE"
 		objective_label.add_theme_color_override("font_color", Color("2e7d32"))
+	elif bool(r.get("objective_done", false)):
+		objective_label.text = "Suggested objective: DONE (no payout on failure)"
+		objective_label.add_theme_color_override("font_color", Color("8a4a28"))
 	else:
 		objective_label.text = "Suggested objective: %s" % ot
 		objective_label.add_theme_color_override("font_color", Color("5a3a12"))
 	if cleared:
-		banked_label.text = "+%d coins banked" % int(r.banked)
+		if bool(r.get("first_clear", false)):
+			banked_label.text = "Wallet +%d (first clear %d, objective %d)" % [
+				int(r.banked), int(r.get("base_payout", 0)), int(r.get("objective_reward", 0))]
+		else:
+			banked_label.text = "Wallet +%d (replay base %d, new stars %d, objective %d)" % [
+				int(r.banked), int(r.get("base_payout", 0)), int(r.get("star_bonus", 0)),
+				int(r.get("objective_reward", 0))]
 	else:
-		banked_label.text = "+%d consolation coins" % int(r.banked)
+		banked_label.text = "No payout on failed level"
 	next_btn.disabled = not (cleared and bool(r.has_next))
 	(next_btn.get_meta("icon") as Control).modulate = Color(0.55, 0.55, 0.6, 0.8) \
 		if next_btn.disabled else Color.WHITE

@@ -31,7 +31,7 @@ const MORTARS := preload("res://scripts/mortars.gd")
 @export var rows := 3
 @export var plot_spacing := 100.0
 
-var coins := 0
+var coins := 0  # crop-value score for this run; it is not wallet money
 var time_left := 0.0
 var running := true
 var world := Rect2()
@@ -313,9 +313,8 @@ func _on_crops_delivered(counts: Dictionary):
 	for id in objective:
 		obj_have[id] = int(obj_have[id]) + int(counts.get(id, 0))
 	if not was_done and _objective_done():
-		var reward := Game.objective_reward(objective)
-		coins += reward
-		show_toast("Objective complete! +%d bonus coins" % reward)
+		var reward := Game.objective_reward(Game.current_level)
+		show_toast("Objective complete! +%d coins on level clear" % reward)
 		Sfx.play("coin_multi")
 	_update_hud()
 
@@ -344,17 +343,36 @@ func _finish():
 	var earned := Game.stars_for(coins, target_coins)
 	var key := str(Game.current_level)
 	var before := int(Game.stars.get(key, 0))
+	var paid_before := int(Game.payout_stars.get(key, 0))
 	Game.stars[key] = max(earned, before)
-	# cleared: keep every coin; missed: a third of them as consolation
-	var banked := coins if cleared else int(coins / 3.0)
-	Game.money += banked
+
+	# Crop value is the score only. The first successful clear pays the full
+	# stage completion payout (the 3-star amount), even if fewer than 3 stars
+	# were earned. Successful replays pay the 1-star base plus any unclaimed
+	# higher-star increments. Side-objective money is a separate clear bonus.
+	var first_clear := cleared and before == 0
+	var base_payout := 0
+	var star_bonus := 0
+	var objective_bonus := 0
+	var banked := 0
+	if cleared:
+		if first_clear:
+			base_payout = Game.level_payout(Game.current_level, 3)
+		else:
+			base_payout = Game.level_payout(Game.current_level, 1)
+			star_bonus = Game.level_star_upgrade_bonus(Game.current_level, paid_before, earned)
+		objective_bonus = Game.objective_reward(Game.current_level) if _objective_done() else 0
+		banked = base_payout + star_bonus + objective_bonus
+		Game.money += banked
+		Game.payout_stars[key] = maxi(paid_before, earned)
 	Game.save_game()
 
 	end_kind = "win" if cleared else "fail"
 	end_result = {
 		"cleared": cleared, "stars": earned, "coins": coins, "target": target_coins,
 		"objective_text": _objective_line(), "objective_done": _objective_done(),
-		"objective_reward": Game.objective_reward(objective) if _objective_done() else 0,
+		"objective_reward": objective_bonus,
+		"first_clear": first_clear, "base_payout": base_payout, "star_bonus": star_bonus,
 		"banked": banked, "has_next": Game.current_level < Game.LEVELS.size() - 1,
 		"has_dialogue": false,
 	}
@@ -375,7 +393,7 @@ func _unhandled_input(event):
 		get_tree().reload_current_scene()
 
 func _update_hud():
-	$HUD/CoinLabel.text = "Coins: %d / %d" % [coins, target_coins]
+	$HUD/CoinLabel.text = "Score: %d / %d" % [coins, target_coins]
 	$HUD/TimeLabel.text = "Time: %d" % int(ceil(time_left))
 	if hud == null:
 		return
@@ -468,8 +486,8 @@ func _setup_systems(data: Dictionary):
 	elif Game.skip_intro_once:
 		Game.skip_intro_once = false
 		if not objective.is_empty():   # no intro on a retry, so remind them here
-			show_toast.call_deferred("Suggested objective: %s (+%d coins)" %
-				[Game.objective_text(objective), Game.objective_reward(objective)])
+			show_toast.call_deferred("Suggested objective: %s (+%d on clear)" %
+				[Game.objective_text(objective), Game.objective_reward(Game.current_level)])
 		Sfx.play("level_start")
 	else:
 		_start_talk.call_deferred("intro")
